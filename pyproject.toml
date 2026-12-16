@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wsi_data"
+version = "0.1.0"
+description = "WSI data loading library"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+    { name = "Nikos Tsiknakis", email = "tsiknakisn@gmail.com" },
+]
+dependencies = [
+    "albumentations",
+    "h5py",
+    "he_preprocessing @ git+https://github.com/tsikup/he_preprocessing.git@8421883bca48e3de92f2a553264a405b0adf60a7",
+    "natsort",
+    "numpy",
+    "opencv-python-headless",
+    "openslide-python",
+    "pandas",
+    "Pillow",
+    "shapely",
+    "sourcelib",
+    "torch",
+    "torchvision",
+    "wholeslidedata @ git+https://github.com/DIAGNijmegen/pathology-whole-slide-data.git@94a1959da4ff5f983b9598eddbcb1f75dfd64b2d",
+]
+
+[project.urls]
+Homepage = "https://github.com/tsikup/wsi_data"
+
+[project.optional-dependencies]
+graphs = [
+    "networkx",
+    "dgl",
+    "histocartography",
+]
+
+[tool.setuptools]
+packages = [
+    "wsi_data",
+    "wsi_data.wholeslidedata",
+    "wsi_data.datasets",
+    "wsi_data.samplers",
+]
