@@ -40,9 +40,13 @@ graphs = [
 ]
 
 [tool.setuptools]
+package-dir = {"" = "src"}
 packages = [
     "wsi_data",
     "wsi_data.wholeslidedata",
     "wsi_data.datasets",
     "wsi_data.samplers",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

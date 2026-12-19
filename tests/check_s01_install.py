@@ -27,13 +27,13 @@ def check_wheel(checkout, wheel):
     assert direct_url["archive_info"]["hashes"]["sha256"] == digest, direct_url
 
     tracked = subprocess.check_output(
-        ["git", "-C", str(checkout), "ls-files", "wsi_data"], text=True
+        ["git", "-C", str(checkout), "ls-files", "src/wsi_data"], text=True
     ).splitlines()
     with ZipFile(wheel) as archive:
         files = sorted(name for name in archive.namelist() if name.startswith("wsi_data/"))
-        assert files == sorted(tracked), files
+        assert files == sorted(t.removeprefix("src/") for t in tracked), files
         for name in files:
-            assert archive.read(name) == (checkout / name).read_bytes(), name
+            assert archive.read(name) == (checkout / "src" / name).read_bytes(), name
         metadata_path, = (name for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
         metadata = message_from_bytes(archive.read(metadata_path))
         assert metadata["Requires-Python"] == installed.metadata["Requires-Python"] == ">=3.11"

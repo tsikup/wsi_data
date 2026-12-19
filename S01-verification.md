@@ -87,3 +87,6 @@ validation.
 - `wsi_data.utils` imports `DistributedWeakShufflingBatchSampler` from the
   package `wsi_data.samplers`, whose initializer does not export it in the
   frozen source. No export or workaround was added.
+
+S06 (2026-12-20) moved the package to `src/wsi_data`; paths above that name
+`wsi_data/` in the checkout refer to the pre-S06 layout.
