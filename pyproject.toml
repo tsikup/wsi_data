@@ -32,13 +32,6 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/tsikup/wsi_data"
 
-[project.optional-dependencies]
-graphs = [
-    "networkx",
-    "dgl",
-    "histocartography",
-]
-
 [tool.setuptools]
 package-dir = {"" = "src"}
 packages = [

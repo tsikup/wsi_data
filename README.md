@@ -35,11 +35,7 @@ The package declares the following immutable Git revisions directly in `pyprojec
 
 ## Optional Extras and Legacy Modules
 
-- **Graphs extra (legacy, optional)**: Not installed by default. To request the legacy graph dependencies:
-  ```bash
-  python3 -m pip install '.[graphs]'
-  ```
-- **Stain augmentation (legacy, excluded)**: The default install does not provide `stainlib`.
+- **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader were removed in the rewrite.
 - **Legacy submodule imports**: The pinned `he_preprocessing` no longer provides the legacy import paths used by the slide modules. A successful package install and top-level import do not establish slide or augmentation workflow compatibility.
 
 ## S01 verification
