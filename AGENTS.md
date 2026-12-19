@@ -17,3 +17,9 @@ Project-specific rules for any coding agent working in this repository. General 
 
 ## Behavior-capture tests
 - When an output's order is not contractual, assert identity or pairing separately from ordering. For behavior capture, preserve raw order and exact diffs; permit only approved permutations at the affected fields and add a negative test that rejects a changed association. If multiple lists can reorder independently, test each approved group on its own and in combination; gate each verification mode on the same invariants when its evidence supports them. Label older evidence that cannot prove an invariant rather than treating it as equivalent.
+
+## Project wiki
+- Durable project knowledge (rewrite status, owner decisions, step plans) lives in the llm-wiki at `docs/wiki/`. Read its `AGENTS.md` first; it defines the schema and workflows. Any harness can use it: it is plain markdown. Do not use the oh-my-claudecode wiki (`.omc/wiki/`) for project knowledge.
+- The wiki is local only: excluded from this repo through `.git/info/exclude`, with its own local git repo and no remote. Commit wiki changes there, never in the package repo.
+- Step status stays in `docs/rewrite/progress.md`; the wiki summarises it and links to it.
+- Read the relevant wiki pages before planning rewrite work.
