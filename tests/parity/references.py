@@ -81,6 +81,9 @@ def _load_references(root: Path, manifests: Mapping[str, str]) -> dict[str, dict
     try:
         mode = root.lstat().st_mode
     except FileNotFoundError:
+        for parent in root.parents:
+            if parent.is_symlink() and not parent.exists():
+                raise InvalidReferences(f"Broken symlink: {parent}") from None
         raise unittest.SkipTest(f"B5 references are absent: {root}") from None
     except OSError as error:
         raise InvalidReferences(f"Cannot access {root}: {error}") from error

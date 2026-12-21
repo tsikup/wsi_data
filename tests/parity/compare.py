@@ -81,7 +81,10 @@ class ApprovedDifference(NamedTuple):
 
 
 class Comparison(NamedTuple):
-    """``raw`` keeps every mismatch in order; the other fields say how each was judged."""
+    """``raw`` keeps every mismatch in order; the other fields say how each was judged.
+
+    ``failures`` also holds stale approvals, unused options and broken C-WSD-07 rules.
+    """
 
     case: str
     trial: str
@@ -112,7 +115,9 @@ def compare_case(
     """Compare two trial records; ``approved`` defaults to the versioned record."""
     if case not in REFERENCE_IDS or trial not in TRIALS:
         raise ValueError(f"Unknown reference trial: {case!r} {trial!r}")
-    raw = tuple(_compare_trials(expected, actual, dict(tolerances or {}), dict(masks or {})))
+    unused_tolerances, unused_masks = dict(tolerances or {}), dict(masks or {})
+    # The comparison removes each option it uses, so a mistyped or unsuitable path cannot go unnoticed.
+    raw = tuple(_compare_trials(expected, actual, unused_tolerances, unused_masks))
     reordered = _wsd07_reversals(raw) if case == _WSD07 else set()
     remaining = [item for item in raw if item not in reordered]
 
@@ -130,6 +135,11 @@ def compare_case(
         Difference(path, "stale approved difference (it no longer occurs)", old, new)
         for path, old, new in sorted(stale)
     ]
+    # Failures added from here on are not in ``raw`` and cannot be approved.
+    failures += [
+        Difference(path, "tolerance does not name a compared float", "float", "none") for path in unused_tolerances
+    ]
+    failures += [Difference(path, "mask does not name a compared array", "ndarray", "none") for path in unused_masks]
     if case == _WSD07:
         for label, record in (("expected", expected), ("actual", actual)):
             failures += _wsd07_invariant_failures(label, record)
@@ -156,7 +166,7 @@ def _compare_trials(
             raise ValueError(f"{path}: tolerance must be finite and non-negative")
 
     out: list[Difference] = []
-    fields = _TRIAL_FIELDS
+    fields: tuple[str, ...] = _TRIAL_FIELDS
     if expected["status"] != actual["status"]:
         outcomes = ([t["status"], t["output"], t["exception"]] for t in (expected, actual))
         detail = f"mismatch ({expected['status']!r} != {actual['status']!r})"
@@ -164,9 +174,6 @@ def _compare_trials(
         fields = ("mutations", "inplace_mutations")
     for field in fields:
         _compare(expected[field], actual[field], field, tolerances, masks, out)
-    # _compare removes each option it uses, so a mistyped or unsuitable path cannot go unnoticed.
-    out += [Difference(path, "tolerance does not name a compared float", "float", "none") for path in tolerances]
-    out += [Difference(path, "mask does not name a compared array", "ndarray", "none") for path in masks]
     return out
 
 
@@ -181,8 +188,8 @@ def describe(value: Any, path: str = "$") -> str:
     if type(value) is np.ndarray and value.dtype.kind in "biuf":
         return f"ndarray {value.dtype.str} {value.shape} sha256:{hashlib.sha256(value.tobytes()).hexdigest()}"
     if type(value) is dict and all(type(key) is str for key in value):
-        items = (f"{key!r}: {describe(value[key], _child(path, key))}" for key in sorted(value))
-        return "{" + ", ".join(items) + "}"
+        items = ", ".join(f"{key!r}: {describe(value[key], _child(path, key))}" for key in sorted(value))
+        return "{" + items + "}"
     if type(value) in (list, tuple):
         items = ", ".join(describe(item, f"{path}[{index}]") for index, item in enumerate(value))
         return f"[{items}]" if type(value) is list else f"({items})"
@@ -209,22 +216,24 @@ def _compare(
     out: list[Difference],
 ) -> None:
     is_array = type(expected) is np.ndarray
-    is_float = expected.dtype.kind == "f" if is_array else type(expected) is float
-    tolerance = tolerances.pop(path, 0.0) if is_float else 0.0
-    mask = masks.pop(path, None) if is_array else None
+    # A mask cannot apply when only one side is an array; it is then reported as unused.
+    mask = masks.pop(path, None) if is_array and type(actual) is np.ndarray else None
 
     if type(expected) is not type(actual):
         detail = f"type mismatch ({type(expected).__name__} != {type(actual).__name__})"
         out.append(_difference(path, detail, expected, actual))
     elif is_array:
-        _compare_arrays(expected, actual, path, tolerance, mask, out)
-    elif is_float:
+        _compare_arrays(expected, actual, path, tolerances, mask, out)
+    elif type(expected) is float:
+        tolerance = tolerances.pop(path, 0.0)
         if not _close(np.float64(expected), np.float64(actual), tolerance).all():
             out.append(_value_difference(path, expected, actual))
     elif type(expected) in (list, tuple):
         if len(expected) != len(actual):
-            detail = f"length mismatch ({len(expected)} != {len(actual)})"
-            out.append(_difference(path, detail, expected, actual))
+            # Shared items are compared, and approved, on their own.
+            shared = min(len(expected), len(actual))
+            shown = (f"length {len(items)}, unmatched {describe(items[shared:])}" for items in (expected, actual))
+            out.append(Difference(path, f"length mismatch ({len(expected)} != {len(actual)})", *shown))
         for index, (left, right) in enumerate(zip(expected, actual)):
             _compare(left, right, f"{path}[{index}]", tolerances, masks, out)
     elif type(expected) is dict:
@@ -243,27 +252,36 @@ def _compare_arrays(
     expected: np.ndarray,
     actual: np.ndarray,
     path: str,
-    tolerance: float,
+    tolerances: dict[str, float],
     mask: ValidMask | None,
     out: list[Difference],
 ) -> None:
-    valid = np.True_
+    valid: Any = np.True_
+    scope = ""
     if mask is not None:
         _check_mask(mask.expected, expected, path)
         if describe(mask.expected) == describe(mask.actual):
             valid = mask.expected.reshape(mask.expected.shape + (1,) * (expected.ndim - mask.expected.ndim))
+            scope = f" where {describe(mask.expected)}"
         else:  # Values are then compared everywhere.
             out.append(_difference(f"{path}#mask", "valid mask mismatch", mask.expected, mask.actual))
+            scope = f" where {describe(mask.expected)} != {describe(mask.actual)}"
     same_layout = True
     for name in ("dtype", "shape"):
         left, right = getattr(expected, name), getattr(actual, name)
         if left != right:
             same_layout = False
-            out.append(_difference(path, f"{name} mismatch ({left} != {right})", expected, actual))
-    if same_layout and not (_close(expected, actual, tolerance) | ~valid).all():
-        # Describe only the valid elements, so that approvals do not depend on masked ones.
-        shown = (np.where(valid, array, 0).astype(array.dtype) for array in (expected, actual))
-        out.append(_difference(path, "array value mismatch", *shown))
+            # Naming the property gives dtype and shape mismatches separate approvals. They identify
+            # the whole arrays, because values are not compared once the layout differs.
+            shown = (f"{name} of {describe(array)}{scope}" for array in (expected, actual))
+            out.append(Difference(path, f"{name} mismatch ({left} != {right})", *shown))
+    if not same_layout:
+        return
+    tolerance = tolerances.pop(path, 0.0) if expected.dtype.kind == "f" else 0.0
+    if not (_close(expected, actual, tolerance) | ~valid).all():
+        # Describe the valid elements and the mask, so that approvals depend on nothing else.
+        shown = (describe(np.where(valid, array, 0).astype(array.dtype)) + scope for array in (expected, actual))
+        out.append(Difference(path, "array value mismatch", *shown))
 
 
 def _check_mask(mask: Any, array: np.ndarray, path: str) -> None:
@@ -368,7 +386,7 @@ def load_approved_differences(path: Path = APPROVED_DIFFERENCES) -> tuple[Approv
         if table["expected"] == table["actual"]:
             raise ValueError(f"{where}: expected and actual are identical")
         for trial in trials:
-            key = (table["case"], trial, table["path"])
+            key = (table["case"], trial, table["path"], table["expected"], table["actual"])
             if key in seen:
                 raise ValueError(f"{where}: duplicate of {key}")
             seen.add(key)

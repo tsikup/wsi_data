@@ -130,6 +130,15 @@ class TestSyntheticReferences(unittest.TestCase):
         blocker.write_text("")
         self.assertInvalid("Cannot access", blocker / "b5-references")
 
+    def test_broken_parent_symlink_fails_instead_of_skipping(self):
+        parent = self.directory / ".legacy"
+        parent.symlink_to(self.directory / "unmounted")
+        self.assertInvalid("Broken symlink", parent / "b5-references")
+        self.assertInvalid("Broken symlink", parent / "nested" / "b5-references")
+        (self.directory / "unmounted").mkdir()  # The link now works, so the root is plainly absent.
+        with self.assertRaises(unittest.SkipTest):
+            _load_references(parent / "b5-references", self.pins)
+
     def test_root_that_is_not_a_directory_fails(self):
         real = self.root.rename(self.directory / "real")
         for target in (real, self.directory / "nowhere"):

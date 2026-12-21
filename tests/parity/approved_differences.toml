@@ -11,6 +11,8 @@
 #   approved  owner approval date as a TOML date, e.g. 2026-12-20
 #
 # An entry approves only that exact difference (arrays are identified by dtype,
-# shape and SHA256). It fails its case once the difference no longer occurs.
+# shape and SHA256, masked ones also by their mask). Value mismatches ignore
+# masked-out elements; dtype and shape mismatches cover the whole array and need an
+# entry each. An entry fails its case once the difference no longer occurs.
 # Add entries only after explicit owner approval.
 schema_version = 1

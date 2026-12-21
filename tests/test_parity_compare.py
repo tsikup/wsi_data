@@ -226,7 +226,8 @@ class TestTolerance(ParityTestCase):
             result = self.compare(
                 make_trial({"image": image}), make_trial({"image": value}), tolerances={"output.image": 100.0}
             )
-            self.assertEqual(len(result.failures), 1)
+            self.assertEqual(len(result.raw), 1)
+            self.assertEqual(result.failures[:1], result.raw)
 
     def test_nan_and_infinity_positions_must_agree(self):
         expected = np.array([np.nan, np.inf, -np.inf, 1.0])
@@ -475,6 +476,127 @@ class TestApprovedDifferences(ParityTestCase):
         self.assertPasses(self.compare(make_trial(1), failed("bad"), approved=[entry]))
         self.assertEqual(len(self.compare(make_trial(1), failed("worse"), approved=[entry]).failures), 2)
 
+    def compare_approved(self, expected, actual, raw, **options):
+        entries = [self.entry(path=item.path, expected=item.expected, actual=item.actual) for item in raw]
+        return self.compare(make_trial(expected), make_trial(actual), approved=entries, **options)
+
+    def test_masked_approval_ignores_masked_values_but_requires_the_same_mask(self):
+        def masks(*valid):
+            return {"output": ValidMask(np.array(valid), np.array(valid))}
+
+        expected, actual, first = np.array([1, 0]), np.array([2, 0]), masks(True, False)
+        raw = self.compare(make_trial(expected), make_trial(actual), masks=first).raw
+        self.assertEqual(len(raw), 1)
+        self.assertPasses(self.compare_approved(np.array([1, 5]), np.array([2, 6]), raw, masks=first))
+        for options in ({}, {"masks": masks(True, True)}):
+            with self.subTest(options=options):
+                self.assertFails(
+                    self.compare_approved(expected, actual, raw, **options),
+                    "output: array value mismatch",
+                    "output: stale approved difference (it no longer occurs)",
+                )
+
+    def test_masked_dtype_and_shape_approvals_require_the_same_mask(self):
+        valid = np.array([True, False])
+        expected = np.array([1, 0], np.int32)
+        for actual in (expected.astype(np.int64), np.array([1, 0, 3], np.int32)):
+            with self.subTest(actual=actual):
+                same = {"masks": {"output": ValidMask(valid, valid)}}
+                raw = self.compare(make_trial(expected), make_trial(actual), **same).raw
+                self.assertEqual(len(raw), 1)
+                self.assertPasses(self.compare_approved(expected, actual, raw, **same))
+                other = {"masks": {"output": ValidMask(~valid, ~valid)}}
+                for options in ({}, other):
+                    self.assertEqual(len(self.compare_approved(expected, actual, raw, **options).failures), 2)
+
+    def test_mask_on_an_array_that_changed_type_cannot_be_approved(self):
+        expected, valid = np.array([1, 0]), np.array([True, False])
+        masks = {"output": ValidMask(valid, valid)}
+        for actual in (None, [1, 0]):
+            with self.subTest(actual=actual):
+                raw = self.compare(make_trial(expected), make_trial(actual), masks=masks).raw
+                self.assertEqual(len(raw), 1)
+                self.assertPasses(self.compare_approved(expected, actual, raw))
+                self.assertFails(
+                    self.compare_approved(expected, actual, raw, masks=masks),
+                    "output: mask does not name a compared array",
+                )
+
+    def test_dtype_and_shape_need_separate_approvals(self):
+        expected, actual = np.zeros(2, np.int32), np.zeros(3, np.int64)
+        raw = self.compare(make_trial(expected), make_trial(actual)).raw
+        self.assertEqual(len(raw), 2)
+        self.assertPasses(self.compare_approved(expected, actual, raw))
+        for approved, other in (raw, raw[::-1]):
+            with self.subTest(approved=str(approved)):
+                self.assertFails(self.compare_approved(expected, actual, [approved]), str(other))
+
+    def test_tolerance_unused_because_of_another_mismatch_cannot_be_approved(self):
+        array = np.zeros(1)
+        for expected, actual in ((1.0, 1), (array, None), (array, np.zeros(2)), (array, np.zeros(1, np.float32))):
+            with self.subTest(expected=expected, actual=actual):
+                raw = self.compare(make_trial(expected), make_trial(actual)).raw
+                self.assertEqual(len(raw), 1)
+                self.assertPasses(self.compare_approved(expected, actual, raw))
+                self.assertFails(
+                    self.compare_approved(expected, actual, raw, tolerances={"output": 0.1}),
+                    "output: tolerance does not name a compared float",
+                )
+
+    def test_approvals_under_unequal_masks_require_the_same_masks(self):
+        valid = np.array([True, False])
+        expected = np.array([1, 0])
+        for actual in (np.array([2, 0]), np.array([1, 0], np.int32), np.array([1, 0, 3])):
+            with self.subTest(actual=actual):
+                masks = {"output": ValidMask(valid, ~valid)}
+                raw = self.compare(make_trial(expected), make_trial(actual), masks=masks).raw
+                self.assertEqual(len(raw), 2)
+                self.assertPasses(self.compare_approved(expected, actual, raw, masks=masks))
+                everywhere = np.array([True, True])
+                for other in (None, (~valid, valid), (valid, everywhere), (everywhere, ~valid)):
+                    options = {"masks": {"output": ValidMask(*other)}} if other else {}
+                    result = self.compare_approved(expected, actual, raw[1:], **options)
+                    self.assertEqual(result.approved, ())
+
+    def test_length_approval_covers_only_the_lengths_and_unmatched_items(self):
+        valid = np.array([True, False])
+        masks = {"output[0]": ValidMask(valid, valid)}
+        expected = [np.array([1, 0])]
+        raw = self.compare(make_trial(expected), make_trial([np.array([1, 0]), 3]), masks=masks).raw
+        self.assertEqual(len(raw), 1)
+        self.assertPasses(self.compare_approved(expected, [np.array([1, 9]), 3], raw, masks=masks))
+        for actual in ([np.array([1, 0]), 4], [np.array([1, 0]), 3, 3], [np.array([2, 0]), 3]):
+            with self.subTest(actual=actual):
+                self.assertTrue(self.compare_approved(expected, actual, raw, masks=masks).failures)
+        # The same unmatched item after a different number of shared items.
+        raw = self.compare(make_trial([1]), make_trial([1, 3])).raw
+        self.assertEqual(self.compare_approved([1, 1], [1, 1, 3], raw).approved, ())
+
+    def test_options_on_unmatched_items_cannot_be_approved(self):
+        array, valid = np.array([1.0]), np.array([True])
+        for name, item, options in (
+            ("tolerance", 2.0, {"tolerances": {"output[1]": 0.1}}),
+            ("mask", array, {"masks": {"output[1]": ValidMask(valid, valid)}}),
+        ):
+            for expected, actual in (([1.0], [1.0, item]), ([1.0, item], [1.0])):
+                with self.subTest(name=name, expected=expected):
+                    raw = self.compare(make_trial(expected), make_trial(actual)).raw
+                    result = self.compare_approved(expected, actual, raw, **options)
+                    self.assertEqual(len(result.failures), 1)
+                    self.assertIn(f"output[1]: {name} does not name", str(result.failures[0]))
+
+    def test_unused_options_cannot_be_approved(self):
+        valid = np.array([True])
+        for options in (
+            {"tolerances": {"output.typo": 1.0}},
+            {"masks": {"output.typo": ValidMask(valid, valid)}},
+        ):
+            with self.subTest(options=options):
+                unused, = self.compare(make_trial(1), make_trial(1), **options).failures
+                result = self.compare_approved(1, 1, [unused], **options)
+                self.assertEqual(result.approved, ())
+                self.assertIn(unused, result.failures)
+
     def test_stale_entry_fails_only_its_own_case_and_trial(self):
         stale = "output.image: stale approved difference (it no longer occurs)"
         self.assertFails(self.compare(self.expected, self.expected, approved=[self.entry()]), stale)
@@ -544,6 +666,12 @@ approved = 2026-12-20
         )
         result.check()
         self.assertEqual(len(result.approved), 1)
+
+    def test_one_path_may_have_entries_for_different_mismatches(self):
+        for old, new in (('"3"', '"shape of 3"'), ('"4"', '"shape of 4"')):
+            with self.subTest(new=new):
+                other = self.ENTRY.replace(old, new)
+                self.assertEqual(len(self.load("schema_version = 1\n" + self.ENTRY + other)), 2)
 
     def test_malformed_records_are_rejected(self):
         good = "schema_version = 1\n" + self.ENTRY
