@@ -1,0 +1,16 @@
+# Owner-approved differences from the B5 references, applied by parity.compare.
+#
+# Schema version 1. Each entry is one [[difference]] table with exactly these keys:
+#   case      reference id, e.g. "C-H5-01"
+#   trials    non-empty list from "seed0_a", "seed0_b", "seed1"
+#   path      exact path of the mismatch, e.g. "output.result[0].shape"
+#   expected  Difference.expected, copied from the failing comparison
+#   actual    Difference.actual, copied from the failing comparison
+#   reason    why the change is intended
+#   step      rewrite step that introduced it, e.g. "S10"
+#   approved  owner approval date as a TOML date, e.g. 2026-12-20
+#
+# An entry approves only that exact difference (arrays are identified by dtype,
+# shape and SHA256). It fails its case once the difference no longer occurs.
+# Add entries only after explicit owner approval.
+schema_version = 1
