@@ -1,6 +1,5 @@
 from typing import Dict, List, Union
 
-import numpy as np
 import torch
 from torch.utils.data import Dataset
 from torchvision import transforms as T
@@ -143,8 +142,6 @@ class Single_WSI_Dataset(Dataset):
                 pad=True,
             ):
                 return None
-            # Temporary, removed in S10c: he_preprocessing v1 changed 0 to 1 in uint8 tiles here.
-            patch = np.maximum(patch, 1)
 
         if blurriness_threshold is not None and is_blurry(
             patch,
@@ -153,8 +150,6 @@ class Single_WSI_Dataset(Dataset):
             masked=self.bluriness_mode == "masked",
         ):
             return None
-        if blurriness_threshold is not None and self.bluriness_mode is not None:
-            patch = np.maximum(patch, 1)  # Temporary, removed in S10c: as above.
 
         if self.filters2apply is not None:
             patch = apply_filters_to_image(

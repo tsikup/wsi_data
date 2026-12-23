@@ -30,6 +30,15 @@ FILTERS = {
     "tileSize": None,
 }
 
+# Settings that run each check on a tile and accept it.
+BLOCK_SETTINGS = {
+    "no check": {},
+    "tissue": {"tissue_percentage": 0.1},
+    "plain blur": {"blurriness_threshold": 1},
+    "normalized blur": {"blurriness_threshold": 1, "bluriness_mode": "normalized"},
+    "masked blur": {"blurriness_threshold": 1, "bluriness_mode": "masked"},
+}
+
 
 def tissue(height: int, width: int, *, zeros: bool = False) -> np.ndarray:
     """Coloured discs on a bright background; zeros adds a black block and a zero-green stripe."""
@@ -55,12 +64,35 @@ def pens(image: np.ndarray) -> np.ndarray:
     return image
 
 
+def checkerboard() -> np.ndarray:
+    """Single pixels of 0 and 128, for which the plain blur score depends on the zeros."""
+    rows, cols = np.mgrid[:32, :32]
+    return np.repeat(((rows + cols) % 2 * 128).astype(np.uint8)[..., None], 3, axis=2)
+
+
+def quadrants() -> np.ndarray:
+    """Four 16x16 colours: zero green, zero red, tissue without zeros, background."""
+    image = np.empty((32, 32, 3), np.uint8)
+    image[:16, :16] = (131, 0, 52)
+    image[:16, 16:] = (0, 60, 52)
+    image[16:, :16] = (131, 60, 52)
+    image[16:, 16:] = (240, 240, 240)
+    return image
+
+
+def black_block(seed: int = 5) -> np.ndarray:
+    """Noise without zeros, except for a black 8x8 corner."""
+    image = np.random.default_rng(seed).integers(60, 200, (32, 32, 3)).astype(np.uint8)
+    image[:8, :8] = 0
+    return image
+
+
 def dataset(cls: type, tile: Any, tile_size: int, **settings: Any) -> Any:
-    """A one-tile dataset whose slide returns the given array itself, not a copy."""
+    """A one-tile dataset whose slide returns the given array (or dict of arrays) itself, not a copy."""
     slide = SimpleNamespace(get_data=lambda **kwargs: tile)
     image_file = SimpleNamespace(path=Path("slide.synthetic"), open=lambda: slide)
     annotation = SimpleNamespace(center=(5, 5))
-    return cls(image_file, [annotation], tile_size=tile_size, spacing=0.5, **settings)
+    return cls(image_file, [annotation], tile_size=tile_size, **{"spacing": 0.5, **settings})
 
 
 def digest(image: Any) -> str:
@@ -118,6 +150,18 @@ def cases() -> dict[str, tuple[np.ndarray, int, dict[str, Any]]]:
                     64,
                     {"filters2apply": filters, "tissue_percentage": percentage},
                 )
+    # Zero values, which legacy changed to 1 after the tissue filter and the normalized and masked blur checks.
+    blur = {"blurriness_threshold": 260_000}
+    out["checkerboard"] = (checkerboard(), 32, {"tissue_percentage": 0, **blur})
+    green = {**FILTERS, "green": True, "mask_background": 230}
+    for percentage in (None, 0):
+        out[f"green quadrants tissue={percentage}"] = (
+            quadrants(),
+            32,
+            {"filters2apply": green, "tissue_percentage": percentage},
+        )
+    for name, settings in BLOCK_SETTINGS.items():
+        out[f"black block {name}"] = (black_block(), 32, settings)
     dark = tissue(64, 64)
     dark[12:52, 12:52] = (150, 60, 130)  # wider than the filter's 30-pixel closing
     out["microtome"] = (dark, 64, {"filters2apply": {**FILTERS, "remove_microtome_artifacts": True}})
@@ -127,3 +171,14 @@ def cases() -> dict[str, tuple[np.ndarray, int, dict[str, Any]]]:
 def run(cls: type, name: str) -> str:
     tile, size, settings = cases()[name]
     return digest(dataset(cls, tile.copy(), size, **settings)[0]["target"]["img_array"])
+
+
+def black_block_multires(cls: type, name: str, transform: Any) -> dict[str, np.ndarray]:
+    """Target (seed 5) and context (seed 6) results for black_block tiles with one entry of BLOCK_SETTINGS."""
+    settings = {
+        key: value if key == "bluriness_mode" else {"target": value, "context": value}
+        for key, value in BLOCK_SETTINGS[name].items()
+    }
+    tiles = {"target": black_block(5), "context": black_block(6)}
+    item = dataset(cls, tiles, 32, spacing={"target": 0.5, "context": 2.0}, transform=transform, **settings)[0]
+    return {key: np.asarray(item[key]["img_array"]) for key in tiles}

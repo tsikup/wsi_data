@@ -1,4 +1,4 @@
-"""Tile preprocessing of Single_WSI_Dataset: legacy results, and the changes from he_preprocessing v2."""
+"""Tile preprocessing of Single_WSI_Dataset: legacy results, and the approved changes."""
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,7 +6,8 @@ import unittest
 import numpy as np
 from he_preprocessing.normalization import StainNormalizerBase, create_normalizer
 
-from tile_cases import FILTERS, cases, dataset, digest, run, tissue
+from tile_cases import BLOCK_SETTINGS, FILTERS, black_block, black_block_multires, cases, dataset, digest, run, tissue
+from wsi_data.augmentations import get_augmentor
 from wsi_data.datasets.wsi_datasets import Single_WSI_Dataset
 
 # Measured on the frozen legacy code (environment wsi-legacy), one process per case, two equal runs each.
@@ -113,6 +114,45 @@ LEGACY = {
     "filters blue pen zeros tissue=0.1": "uint8 (64, 64, 3) 270c1ec3533b7801",
     "filters pens zeros tissue=0.1": "uint8 (64, 64, 3) cdd26bd4f1014362",
     "filters small objects zeros tissue=0.1": "uint8 (64, 64, 3) a585e832ce55a42b",
+    "checkerboard": "rejected",
+    "green quadrants tissue=None": "uint8 (32, 32, 3) 401be809d94420af",
+    "green quadrants tissue=0": "uint8 (32, 32, 3) 5b9bf17798f0901d",
+    "black block no check": "uint8 (32, 32, 3) e54deb2d6ba512b5",
+    "black block tissue": "uint8 (32, 32, 3) ff63c5695e37c9d5",
+    "black block plain blur": "uint8 (32, 32, 3) e54deb2d6ba512b5",
+    "black block normalized blur": "uint8 (32, 32, 3) ff63c5695e37c9d5",
+    "black block masked blur": "uint8 (32, 32, 3) ff63c5695e37c9d5",
+}
+# Change 8 (S10c): new results where legacy changed zeros to 1. All other LEGACY cases still apply.
+ZEROS_KEPT = {
+    "tissue filter zeros 32 0.1": "uint8 (32, 32, 3) 76192c53392a2195",
+    "tissue filter zeros 64 0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "zero padding blur normalized": "uint8 (64, 64, 3) 19f0213e66a4fc61",
+    "zero padding blur masked": "uint8 (64, 64, 3) 19f0213e66a4fc61",
+    "zero padding tissue filter": "uint8 (64, 64, 3) 19f0213e66a4fc61",
+    "blur normalized 10 zeros tissue=None": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur normalized 10000 zeros tissue=None": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur normalized 17000 zeros tissue=None": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur masked 10 zeros tissue=None": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur masked 10000 zeros tissue=None": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur None 10 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur normalized 10 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur normalized 10000 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur normalized 17000 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur masked 10 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "blur masked 10000 zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "filters off zeros tissue=0.1": "uint8 (64, 64, 3) 1f24c2bd95a31e20",
+    "filters green zeros tissue=0.1": "uint8 (64, 64, 3) 3466a24aa0bdebd8",
+    "filters red pen zeros tissue=0.1": "uint8 (64, 64, 3) e89882a8b0f14e8b",
+    "filters green pen zeros tissue=0.1": "uint8 (64, 64, 3) bae557409c507c50",
+    "filters blue pen zeros tissue=0.1": "uint8 (64, 64, 3) e81487d6a2474d00",
+    "filters pens zeros tissue=0.1": "uint8 (64, 64, 3) aae9beadec4d6489",
+    "filters small objects zeros tissue=0.1": "uint8 (64, 64, 3) 91f88daf954389d1",
+    "checkerboard": "uint8 (32, 32, 3) 8ceb1cd0084543f6",
+    "green quadrants tissue=0": "uint8 (32, 32, 3) 401be809d94420af",
+    "black block tissue": "uint8 (32, 32, 3) e54deb2d6ba512b5",
+    "black block normalized blur": "uint8 (32, 32, 3) e54deb2d6ba512b5",
+    "black block masked blur": "uint8 (32, 32, 3) e54deb2d6ba512b5",
 }
 # Changed by he_preprocessing v2: legacy result, then the new one.
 STAIN_MASK_ZEROS = ("uint8 (64, 64, 3) 165189596f438ae2", "uint8 (64, 64, 3) 9a40f63ad7c7549e")
@@ -135,12 +175,29 @@ def process(tile: np.ndarray, **settings) -> np.ndarray:
     return dataset(Single_WSI_Dataset, tile, tile.shape[0], **settings)[0]["target"]["img_array"]
 
 
+def result_of(name: str) -> np.ndarray:
+    tile, size, settings = cases()[name]
+    return dataset(Single_WSI_Dataset, tile, size, **settings)[0]["target"]["img_array"]
+
+
 class TestLegacyResults(unittest.TestCase):
     def test_cases_equal_legacy(self) -> None:
         self.assertEqual(LEGACY.keys() | {"microtome"}, cases().keys())
-        for name, expected in LEGACY.items():
+        for name, expected in {**LEGACY, **ZEROS_KEPT}.items():
             with self.subTest(case=name):
                 self.assertEqual(run(Single_WSI_Dataset, name), expected)
+
+    def test_kept_zeros_are_the_only_difference(self) -> None:
+        self.assertLessEqual(ZEROS_KEPT.keys(), LEGACY.keys())
+        # Elsewhere, changing the zeros to 1 gives the legacy tile again. With filters this does not hold,
+        # because they write zeros of their own.
+        for name in ZEROS_KEPT:
+            if name.startswith(("filters", "green quadrants", "checkerboard")):
+                continue
+            with self.subTest(case=name):
+                result = result_of(name)
+                self.assertTrue((result == 0).any())
+                self.assertEqual(digest(np.maximum(result, 1)), LEGACY[name])
 
     def test_microtome_pixels_change(self) -> None:
         legacy, new = MICROTOME
@@ -149,7 +206,7 @@ class TestLegacyResults(unittest.TestCase):
 
 
 class TestChanges(unittest.TestCase):
-    """Behaviour that he_preprocessing v2 changes; numbers refer to the S10b list."""
+    """Behaviour that he_preprocessing v2 changes; numbers refer to the Batch 2 list."""
 
     def test_1_small_tiles_raise(self) -> None:
         tile = tissue(20, 20)
@@ -237,6 +294,55 @@ class TestChanges(unittest.TestCase):
         expected = np.full((40, 40, 3), 7, np.uint8)
         expected[4:36, 4:36] = tile
         np.testing.assert_array_equal(result, expected)
+
+
+class TestZeroValues(unittest.TestCase):
+    """Change 8: checks no longer change 0 to 1. Legacy values were measured on the frozen code."""
+
+    def test_checkerboard_is_kept(self) -> None:
+        # Plain blur score against the threshold of 260000: legacy 258064 (values 1 and 128), now 262144.
+        self.assertEqual(LEGACY["checkerboard"], "rejected")
+        np.testing.assert_array_equal(result_of("checkerboard"), cases()["checkerboard"][0])
+
+    def test_green_filter_sees_zero_green(self) -> None:
+        # Legacy with the tissue filter: (131, 1, 52), (1, 60, 52), (131, 60, 52), (230, 230, 230).
+        # A green value of 0 is background to the filter; 1 was tissue.
+        expected = ((230, 230, 230), (0, 60, 52), (131, 60, 52), (230, 230, 230))
+        for percentage in (None, 0):
+            result = result_of(f"green quadrants tissue={percentage}")
+            corners = (result[:16, :16], result[:16, 16:], result[16:, :16], result[16:, 16:])
+            for corner, colour in zip(corners, expected):
+                with self.subTest(tissue=percentage, colour=colour):
+                    self.assertTrue((corner == colour).all())
+
+    def test_black_block_single_resolution(self) -> None:
+        # Legacy: 1 after the tissue, normalized and masked checks, 0 otherwise. The transform is never applied here.
+        source = cases()["black block tissue"][0]
+        transform = get_augmentor(split="val", patch_size=32)
+        for name, settings in BLOCK_SETTINGS.items():
+            for value in (None, transform):
+                with self.subTest(check=name, transform=value is not None):
+                    result = dataset(Single_WSI_Dataset, source.copy(), 32, transform=value, **settings)[0]
+                    np.testing.assert_array_equal(result["target"]["img_array"], source)
+
+    def test_black_block_multiresolution(self) -> None:
+        # Legacy: 1 after the tissue, normalized and masked checks, so the transform did not replace it.
+        kept = {"target": black_block(5), "context": black_block(6)}
+        replaced = {key: tile.copy() for key, tile in kept.items()}
+        for tile in replaced.values():
+            tile[:8, :8] = 230
+        both = get_augmentor(split="val", patch_size=32, additional_targets={"context": "image"})
+        target_only = get_augmentor(split="val", patch_size=32)  # the context is not transformed
+        for name in BLOCK_SETTINGS:
+            for label, transform, expected in (
+                ("none", None, kept),
+                ("both", both, replaced),
+                ("target only", target_only, {**replaced, "context": kept["context"]}),
+            ):
+                results = black_block_multires(Single_WSI_Dataset, name, transform)
+                for key, result in results.items():
+                    with self.subTest(check=name, transform=label, resolution=key):
+                        np.testing.assert_array_equal(result, expected[key])
 
 
 if __name__ == "__main__":
