@@ -446,28 +446,48 @@ class DatasetHDF5(Dataset):
             self.images = self.h5_dataset[self.data_cols[self.base_key]]
         if not self.image_only:
             if self.data_cols["labels"] is not None:
-                if self.segmentation:
+                if self.segmentation and self.multiresolution:
                     self.labels = dict()
                     for key in self.data_cols:
                         if key == "labels":
                             continue
                         self.labels[key] = self.h5_dataset[self.data_cols["labels"][key]]
+                elif self.segmentation:
+                    self.labels = self.h5_dataset[self.data_cols["labels"][self.base_key]]
                 else:
                     self.labels = self.h5_dataset[self.data_cols["labels"]]
 
     def get_label_distribution(self):
-        if self.data_cols["labels"] is not None:
-            with h5py.File(self.h5_path, "r") as f:
-                if self.segmentation:
-                    labels = dict()
-                    for key in self.data_cols:
-                        if key == "labels":
-                            continue
-                        labels[key] = f[self.data_cols["labels"][key]][...]
-                labels = f[self.data_cols["labels"]][...]
-                label_dist = np.unique(labels, return_counts=True)
-            return label_dist
-        return None
+        """Label counts; for segmentation, pixel counts per resolution as ``{key: (values, counts)}``."""
+        columns = self.data_cols.get("labels")
+        if columns is None:
+            return None
+        with h5py.File(self.h5_path, "r") as f:
+            if not self.segmentation:
+                return np.unique(f[columns][...], return_counts=True)
+            return {
+                key: self._count_pixels(f[columns[key]])
+                for key in self.data_cols
+                if key != "labels"
+            }
+
+    def _count_pixels(self, masks, batch=64):
+        stored = np.zeros(256, dtype=np.int64)
+        for start in range(0, len(masks), batch):
+            pixels = masks[start : start + batch].astype(np.uint8)
+            stored += np.bincount(pixels.ravel(), minlength=256)
+        labels = torch.arange(256, dtype=torch.uint8)
+        self._merge([labels])
+        counts = np.zeros(256, dtype=np.int64)
+        np.add.at(counts, labels.numpy(), stored)
+        values = np.flatnonzero(counts)
+        return values, counts[values]
+
+    def _merge(self, masks):
+        """Apply merge_labels in place, one rule at a time to every mask."""
+        for old, new in self.merge_labels.items():
+            for mask in masks:
+                mask[mask == old] = new
 
     def get_item(self, i):
         return self.__getitem__(i)
@@ -668,13 +688,8 @@ class DatasetHDF5(Dataset):
         if self.image_only:
             return image
 
-        if self.segmentation and self.merge_labels != {}:
-            for k, v in self.merge_labels.items():
-                if self.multiresolution:
-                    for r in label.keys():
-                        label[r][label[r] == k] = v
-                else:
-                    label[label == k] = v
+        if self.segmentation:
+            self._merge(label.values() if self.multiresolution else [label])
 
         return image, label
 

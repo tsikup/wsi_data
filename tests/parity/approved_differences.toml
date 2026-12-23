@@ -236,3 +236,153 @@ actual = "'exception'"
 reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
 step = "S10b"
 approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.exception"
+expected = "{'message': '0', 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, {'__type__': 'torch.Tensor', 'data': ndarray |u1 (16, 16, 1) sha256:ab7dca1c450b75f12652df92acf2e62f77611cb42eab6dd2acb69e76cb6a28b8, 'device': 'cpu', 'dtype': 'torch.uint8', 'requires_grad': False, 'shape': [16, 16, 1]})"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.exception"
+expected = "{'message': \"Accessing a group is done with bytes or str, not <class 'dict'>\", 'type': 'builtins.TypeError'}"
+actual = "None"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.result"
+expected = "None"
+actual = "{'images': (ndarray <i8 (2,) sha256:9d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db, ndarray <i8 (2,) sha256:a48a3bb0b09723797dc0fff5e4e1c857af4ee204b1eb0106204277d6115b4b38)}"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_segmentation_mismatched_labels.exception.message"
+expected = "'string indices must be integers'"
+actual = "\"string indices must be integers, not 'str'\""
+reason = "Python 3.11 words this TypeError differently; the type is the same."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.label_dist.exception"
+expected = "{'message': \"'labels'\", 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Label counts of an image-only dataset are None instead of a KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.label_dist.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Label counts of an image-only dataset are None instead of a KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.exception"
+expected = "{'message': \"Accessing a group is done with bytes or str, not <class 'dict'>\", 'type': 'builtins.TypeError'}"
+actual = "None"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.result"
+expected = "None"
+actual = "{'context': (ndarray <i8 (2,) sha256:96fb5e4a2704b410bbf097c41e40ff8118ef0bc819ccf4344f31f694d12d536a, ndarray <i8 (2,) sha256:d5bbca397bd239df7e7faf5bad16b1ef9794b766e90215d31b25d1f732fcb093), 'target': (ndarray <i8 (2,) sha256:96fb5e4a2704b410bbf097c41e40ff8118ef0bc819ccf4344f31f694d12d536a, ndarray <i8 (2,) sha256:a48a3bb0b09723797dc0fff5e4e1c857af4ee204b1eb0106204277d6115b4b38)}"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.exception"
+expected = "{'message': '0', 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, {'__type__': 'torch.Tensor', 'data': ndarray |u1 (16, 16, 1) sha256:82e565c7db0ed6be8b9132dbdb01f01afd9d89fe33d3e13d9166ff8c485d7983, 'device': 'cpu', 'dtype': 'torch.uint8', 'requires_grad': False, 'shape': [16, 16, 1]})"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
