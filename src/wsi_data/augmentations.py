@@ -44,108 +44,62 @@ def get_augmentor(
     patch_size=512,
     *,
     enable_augmentation=True,
-    hsv=True,
+    hsv=False,
+    affine=False,
+    sharpen=False,
+    noise=False,
     replace_background=True,
     constant_pad_value=230,
     split="train",
     additional_targets: Dict[str, str] = None,
 ):
+    """Resize a tile, replace its black background and, for training, augment it.
+
+    Flips and right-angle rotation (50% each) and brightness/contrast (30%) are on for training.
+    hsv, sharpen, noise (30% each) and affine (15%) are optional.
+    """
     assert split in ["train", "test", "val"]
-    PATCH_SIZE = patch_size
 
-    transforms = []
+    transforms = [A.LongestMaxSize(max_size=patch_size, p=1.0)]
 
-    if enable_augmentation and split == "train":
-        # Horizontal Flip
-        transforms.append(A.HorizontalFlip(p=0.5))
-
-        # Vertical Flip
-        transforms.append(A.VerticalFlip(p=0.5))
-
-        # Rotate 90
-        transforms.append(A.RandomRotate90(p=0.5))
-
-        # Transpose
-        transforms.append(A.Transpose(p=0.5))
-
-        # Brightness and Contrast
-        transforms.append(
-            A.RandomBrightnessContrast(
-                brightness_limit=(-0.2, 0.2), contrast_limit=(-0.2, 0.2), p=0.3
-            )
-        )
-
-        # Sharpen
-        transforms.append(A.Sharpen(alpha=(0.0, 0.5), p=0.3))
-
-        # Gaussian Noise
-        transforms.append(A.GaussNoise(p=0.3))
-
-        # # Gaussian Blur
-        # # TODO: Is this relevant??? We discard blurry patches anyway
-        # transforms.append(A.GaussianBlur(p=0.3))
-
-        # Stain augmentation
-        if hsv:
-            transforms.append(
-                A.OneOf(
-                    [
-                        # TODO: add this augmentor https://digitalslidearchive.github.io/HistomicsTK/examples/color_normalization_and_augmentation.html#%E2%80%9CSmart%E2%80%9D-color-augmentation
-                        # HSV Augmentation
-                        A.HueSaturationValue(
-                            hue_shift_limit=(-10, 10),
-                            sat_shift_limit=(-10, 10),
-                            val_shift_limit=0,
-                            p=0.25,
-                        ),
-                    ],
-                    p=0.3,
-                )
-            )
-
-        # Elastic of Affine (scale, translation, rotation and shear)
-        transforms.append(
-            A.OneOf(
-                [
-                    A.ElasticTransform(alpha=1, sigma=50, alpha_affine=50, p=0.3),
-                    A.Affine(
-                        scale=[0.9, 1.1],
-                        translate_percent=0.1,
-                        rotate=[-30, 30],
-                        shear=[-9, 9],
-                        p=0.3,
-                    ),
-                    # A.Affine(
-                    #     scale=[0.8, 1.2],
-                    #     translate_percent=0.2,
-                    #     rotate=[-90, 90],
-                    #     shear=[-0.9, 0.9],
-                    #     p=0.3,
-                    # ),
-                ],
-                p=0.3,
-            )
-        )
-
-    # Ensure image size is PATCH_SIZE and apply some transforms
-    transforms.append(
-        A.LongestMaxSize(max_size=PATCH_SIZE, p=1.0),
-    )
-
-    # Replace black with custom color
+    # Before the augmentation: brightness/contrast changes black padding, and can turn dark tissue black.
     if replace_background:
         transforms.append(
-            ReplaceBackgroundColor(
-                old_color=0,
-                new_color=constant_pad_value,
-                rgb=True,
-                p=1.0,
-            ),
+            ReplaceBackgroundColor(old_color=0, new_color=constant_pad_value, rgb=True, p=1.0)
         )
 
-    # Return current split transform
-    compose = _RandomCompose if enable_augmentation and split == "train" else A.Compose
-    return compose(transforms, additional_targets=additional_targets)
+    if split != "train" or not enable_augmentation:
+        return A.Compose(transforms, additional_targets=additional_targets)
+
+    transforms += [A.HorizontalFlip(p=0.5), A.VerticalFlip(p=0.5), A.RandomRotate90(p=0.5)]
+    if affine:
+        transforms.append(
+            A.Affine(
+                scale=(0.9, 1.1),
+                translate_percent=(-0.1, 0.1),
+                rotate=(-30, 30),
+                shear=(-9, 9),
+                fill=constant_pad_value if replace_background else 0,
+                p=0.15,
+            )
+        )
+    transforms.append(
+        A.RandomBrightnessContrast(
+            brightness_limit=(-0.2, 0.2), contrast_limit=(-0.2, 0.2), p=0.3
+        )
+    )
+    if hsv:
+        transforms.append(
+            A.HueSaturationValue(
+                hue_shift_limit=(-10, 10), sat_shift_limit=(-10, 10), val_shift_limit=0, p=0.3
+            )
+        )
+    if sharpen:
+        transforms.append(A.Sharpen(alpha=(0.0, 0.5), p=0.3))
+    if noise:
+        # The variance of 10 to 50 grey levels squared that albumentations 1 used by default.
+        transforms.append(A.GaussNoise(std_range=(10**0.5 / 255, 50**0.5 / 255), p=0.3))
+    return _RandomCompose(transforms, additional_targets=additional_targets)
 
 
 class ReplaceBackgroundColor(ImageOnlyTransform):

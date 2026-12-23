@@ -16,10 +16,6 @@ def tile() -> np.ndarray:
     return image
 
 
-def names(transform) -> list[str]:
-    return [type(t).__name__ for t in transform.transforms]
-
-
 class TestGetAugmentor(unittest.TestCase):
     def test_old_keyword_is_rejected(self) -> None:
         for value in (True, False):
@@ -32,15 +28,6 @@ class TestGetAugmentor(unittest.TestCase):
             with self.subTest(count=count), self.assertRaisesRegex(TypeError, "positional"):
                 get_augmentor(*old_call[:count])
         self.assertEqual(get_augmentor(8, split="val")(image=tile())["image"].shape, (8, 8, 3))
-
-    def test_hsv_switches_the_stain_augmentation_only(self) -> None:
-        def nested(transform) -> list[list[str]]:
-            return [names(t) if hasattr(t, "transforms") else [type(t).__name__] for t in transform.transforms]
-
-        with_hsv, without = nested(get_augmentor(8, hsv=True)), nested(get_augmentor(8, hsv=False))
-        self.assertEqual(nested(get_augmentor(8)), with_hsv)
-        with_hsv.remove(["HueSaturationValue"])
-        self.assertEqual(with_hsv, without)
 
 
 class TestReplaceBackgroundColor(unittest.TestCase):

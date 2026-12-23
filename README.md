@@ -56,9 +56,24 @@ The dataset checks that every input is declared, not what each transform does wi
 affine and elastic transforms of albumentations also move masks. `SelectiveChannelTransform`, or a custom transform
 written only for images, does not, so do not move pixels with those.
 
-## Arguments of `get_augmentor`
+## Training augmentation
 
-Only `patch_size` can be passed by position. `enable_stain_augmentation` is now `hsv`, still on by default.
+`get_augmentor` resizes a tile to `patch_size`, replaces its black background with `constant_pad_value`, and then, only
+with `split="train"`, applies these random transforms in this order:
+
+| Transform | Tiles | Default |
+|---|---|---|
+| Horizontal flip, vertical flip, right-angle rotation | 50% each (a quarter of the rotations are by 0 degrees) | on |
+| `affine`: scale, rotation up to 30 degrees, shear, and shift up to 10% in any direction | 15% | off |
+| Brightness and contrast, up to 20% | 30% | on |
+| `hsv`: hue and saturation | 30% | off |
+| `sharpen` | 30% | off |
+| `noise`: standard deviation of 3 to 7 grey levels | 30% | off |
+
+Turn on the optional ones by name, for example `get_augmentor(512, hsv=True, affine=True)`. Transpose and elastic were
+removed. Affine borders get `constant_pad_value`, or 0 with `replace_background=False`; masks always get 0 there.
+
+Only `patch_size` can be passed by position. `enable_stain_augmentation` is now `hsv`, off by default.
 `ReplaceBackgroundColor` no longer takes `always_apply`: `p` alone decides, passed by keyword. The removed names, and
 other arguments passed by position, raise `TypeError`.
 

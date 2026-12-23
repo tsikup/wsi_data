@@ -12,7 +12,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from wsi_data.augmentations import get_augmentor
+from wsi_data.augmentations import _RandomCompose, get_augmentor
 
 IMAGE = np.random.default_rng(0).integers(60, 200, (8, 8, 3), dtype=np.uint8)
 LENGTH = 16
@@ -143,10 +143,10 @@ class TestOneProcess(unittest.TestCase):
         self.assertEqual(*results)
 
     def test_transforms_draw_independently(self) -> None:
-        # Flips and transpose at 50% each leave 12.5% unchanged; with one stream per transform it would be 50%.
+        # Three transforms at 50% each skip 12.5% of tiles together; with one stream per transform it would be 50%.
         random.seed(5)
-        transform = pipeline(hsv=False)
-        applied = {"HorizontalFlip": [], "VerticalFlip": [], "Transpose": []}
+        transform = pipeline()
+        applied = {"HorizontalFlip": [], "VerticalFlip": [], "RandomRotate90": []}
         members = [t for t in transform.transforms if type(t).__name__ in applied]
         self.assertEqual(len(members), 3)
         for member in members:
@@ -164,7 +164,7 @@ class TestOneProcess(unittest.TestCase):
         self.assertAlmostEqual((~table.any(axis=0)).mean(), 0.125, delta=0.04)
 
     def test_nested_transforms_share_the_generators(self) -> None:
-        transform = pipeline()
+        transform = _RandomCompose([A.OneOf([A.HorizontalFlip(), A.VerticalFlip()]), A.RandomRotate90()])
         draws(transform, 1)
 
         def members(parent):
