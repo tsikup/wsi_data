@@ -29,6 +29,9 @@ dependencies = [
     "wholeslidedata @ git+https://github.com/DIAGNijmegen/pathology-whole-slide-data.git@94a1959da4ff5f983b9598eddbcb1f75dfd64b2d",
 ]
 
+[project.optional-dependencies]
+openslide-bin = ["openslide-bin"]
+
 [project.urls]
 Homepage = "https://github.com/tsikup/wsi_data"
 

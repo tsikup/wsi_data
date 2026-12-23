@@ -37,6 +37,9 @@ def check_wheel(checkout, wheel):
         metadata_path, = (name for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
         metadata = message_from_bytes(archive.read(metadata_path))
         assert metadata["Requires-Python"] == installed.metadata["Requires-Python"] == ">=3.11"
+        assert metadata.get_all("Provides-Extra") == ["openslide-bin"]
+        native = [r for r in metadata.get_all("Requires-Dist") if r.startswith("openslide-bin")]
+        assert native == ['openslide-bin; extra == "openslide-bin"'], native
     print(f"Wheel: {len(files)} tracked package files matched; Requires-Python: >=3.11")
     print(f"Installed {installed.version}: {origin}; wheel SHA256: {digest}")
 

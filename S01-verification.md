@@ -27,7 +27,7 @@ BUILD="$WT/requirements-build-verification.txt"
 WHEEL="$OUT/verified-dist/wsi_data-0.1.0-py3-none-any.whl"
 "$PY" -IB -m pip --isolated --no-cache-dir install --build-constraint "$BUILD" \
   --constraint "$WT/requirements-verification.txt" --report "$OUT/verified-install.json" \
-  "$WHEEL" openslide-bin
+  "${WHEEL}[openslide-bin]"
 "$PY" -IB -m pip --isolated check
 "$PY" -IB "$WT/tests/check_s01_install.py" "$WT" "$WHEEL"
 "$PY" -IB "$WT/tests/check_s01_install.py" native
@@ -90,3 +90,9 @@ validation.
 
 S06 (2026-12-20) moved the package to `src/wsi_data`; paths above that name
 `wsi_data/` in the checkout refer to the pre-S06 layout.
+
+S09 (2026-12-23) added the optional `openslide-bin` extra. The install command
+above now uses `"${WHEEL}[openslide-bin]"` instead of naming `openslide-bin`
+separately; keep the braces, because zsh reads `$WHEEL[...]` as a subscript.
+`check_s01_install.py` also checks that the wheel declares the extra and does
+not require `openslide-bin` without it.

@@ -8,7 +8,7 @@ WSI data loading library.
 - **Git**: Must be available on `PATH` during installation to fetch pinned Git dependencies.
 - **Native OpenSlide library** (separate from Python bindings):
   - `openslide-python` is declared in this package's Python dependencies, but it provides only the Python bindings and requires the native OpenSlide C library (`libopenslide`) at runtime.
-  - Install native OpenSlide as a system prerequisite (for example, `apt-get install libopenslide0` on Debian/Ubuntu or `brew install openslide` on macOS), **or** install the optional `openslide-bin` wheel separately (`python3 -m pip install openslide-bin`) on supported platforms.
+  - Install native OpenSlide as a system prerequisite (for example, `apt-get install libopenslide0` on Debian/Ubuntu or `brew install openslide` on macOS), **or** install this package with its optional `openslide-bin` extra (`python3 -m pip install ".[openslide-bin]"`), which adds a prebuilt library on supported platforms.
 
 ## Installation
 
