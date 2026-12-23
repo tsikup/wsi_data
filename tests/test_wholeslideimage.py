@@ -132,7 +132,9 @@ class TestTileReads(unittest.TestCase):
                     )
                     self.assertEqual(reads[0][2:4], size)
                     mask = mask["target"] if isinstance(mask, dict) else mask
-                    expected = sampled if spacing == 0.5 else cv2.resize(sampled, (33, 20))
+                    expected = sampled if spacing == 0.5 else cv2.resize(
+                        sampled, (33, 20), interpolation=cv2.INTER_NEAREST_EXACT
+                    )
                     self.assertEqual(mask.dtype, np.uint8)
                     np.testing.assert_array_equal(mask, expected)
 

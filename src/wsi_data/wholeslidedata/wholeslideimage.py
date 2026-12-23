@@ -120,23 +120,26 @@ class MultiResWholeSlideImage(WholeSlideImage):
     def get_level_from_spacing(
         self, spacing: float, return_rescaling: bool = False
     ) -> Union[tuple[int, bool], int]:
-        closest_level = take_closest_level(self._spacings, spacing)
-        spacing_margin = spacing * WholeSlideImage.SPACING_MARGIN
-        rescale = False
-
-        if abs(self.spacings[closest_level] - spacing) > spacing_margin:
-            if self.spacings[closest_level] > spacing:
-                closest_level -= 1
-            rescale = True
+        closest_level, rescale = self._find_level(spacing)
+        if rescale:
             warnings.warn(
                 f"spacing {spacing} outside margin (0.3%) for {self._spacings}, returning left bisected spacing."
             )
 
-        closest_level = max(closest_level, 0)
-
         if return_rescaling:
             return closest_level, rescale
         return closest_level
+
+    def _find_level(self, spacing: float) -> tuple[int, bool]:
+        """Return the level to read and whether the tile is rescaled, without a warning."""
+        level = take_closest_level(self._spacings, spacing)
+        rescale = bool(
+            abs(self.spacings[level] - spacing)
+            > spacing * WholeSlideImage.SPACING_MARGIN
+        )
+        if rescale and self.spacings[level] > spacing:
+            level -= 1
+        return max(level, 0), rescale
 
     def get_real_spacing(self, spacing, return_rescaling: bool = False):
         level_rescaling = self.get_level_from_spacing(
@@ -171,16 +174,26 @@ class MultiResWholeSlideImage(WholeSlideImage):
         mask = None
         if with_mask:
             assert center, "Mask sampling only works with center=True"
+            if self.mask_sampler is None:
+                self.create_mask_sampler()
+            # The annotation is in level-0 pixels; convert the centre as get_patch does.
+            scale = 1
+            if relative is True:
+                scale = int(self._downsamplings[level])
+            elif type(relative) in (float, int):
+                scale = int(self._downsamplings[self._find_level(relative)[0]])
             mask = self.mask_sampler.sample(
                 self.annotation,
-                (x, y),
+                (x * scale, y * scale),
                 size=size,
                 ratio=plan.native_spacing / self._spacings[0],
             )
         if rescale:
             patch = cv2.resize(patch, (width, height))
             if with_mask:
-                mask = cv2.resize(mask, (width, height))
+                mask = cv2.resize(
+                    mask, (width, height), interpolation=cv2.INTER_NEAREST_EXACT
+                )
         return patch, mask
 
     def get_data(
@@ -209,9 +222,6 @@ class MultiResWholeSlideImage(WholeSlideImage):
         Returns:
             np.ndarray: numpy patch
         """
-
-        if with_mask and self.mask_sampler is None:
-            self.create_mask_sampler()
 
         if not isinstance(spacing, dict):
             assert isinstance(spacing, float) or isinstance(

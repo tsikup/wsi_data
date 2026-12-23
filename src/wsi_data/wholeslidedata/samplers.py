@@ -1,4 +1,6 @@
 from typing import Union, Dict
+
+import cv2
 from wholeslidedata import WholeSlideAnnotation
 from wholeslidedata.samplers.annotationsampler import AnnotationSampler
 from wholeslidedata.samplers.batchreferencesampler import BatchReferenceSampler
@@ -7,6 +9,7 @@ from wholeslidedata.samplers.labelsampler import LabelSampler
 from wholeslidedata.samplers.patchlabelsampler import PatchLabelSampler
 from wholeslidedata.samplers.samplesampler import SampleSampler
 
+from .tile import plan_tile_at_level
 from .wholeslideimage import MultiResWholeSlideImage
 from .files import MultiResWholeSlideImageFile
 
@@ -31,6 +34,13 @@ class MultiResPatchSampler:
         size,
         pixel_spacings,
     ):
+        patch, ratio, _ = self.sample_with_read_sizes(
+            image, point, size, pixel_spacings
+        )
+        return patch, ratio
+
+    def sample_with_read_sizes(self, image, point, size, pixel_spacings):
+        """As sample(), and the (width, height) read from the slide for each spacing."""
         image_opened = isinstance(image, MultiResWholeSlideImage)
 
         if not image_opened:
@@ -48,15 +58,27 @@ class MultiResPatchSampler:
         )
 
         ratio = dict()
+        read_sizes = dict()
         for key, value in pixel_spacings.items():
-            ratio[key] = wsi.get_downsampling_from_spacing(value)
+            level, rescale = wsi.get_level_from_spacing(value, return_rescaling=True)
+            ratio[key] = wsi.get_downsampling_from_level(level)
+            plan = plan_tile_at_level(
+                *point,
+                *size,
+                value,
+                level,
+                rescale,
+                spacings=wsi.spacings,
+                downsamplings=wsi.downsamplings,
+            )
+            read_sizes[key] = (plan.read_width, plan.read_height)
 
         if not image_opened:
             wsi.close()
             wsi = None
             del wsi
 
-        return patch, ratio
+        return patch, ratio, read_sizes
 
 
 class MultiResSampleSampler(SampleSampler):
@@ -110,8 +132,9 @@ class MultiResSampleSampler(SampleSampler):
         pixel_spacings: Dict[str, float],
     ):
 
-        data, ratio = self._patch_sampler.sample(
-            wsi, point, patch_shape[:2], pixel_spacings
+        size = tuple(patch_shape[:2])
+        data, ratio, read_sizes = self._patch_sampler.sample_with_read_sizes(
+            wsi, point, size, pixel_spacings
         )
 
         label = dict()
@@ -121,9 +144,14 @@ class MultiResSampleSampler(SampleSampler):
             label[key] = self._patch_label_sampler.sample(
                 wsa=wsa,
                 point=point,
-                size=patch_shape[:2],
+                size=read_sizes[key],
                 ratio=ratio[key],
             )
+            if read_sizes[key] != size:
+                # The tile was read at this size and then rescaled, so the label is too.
+                label[key] = cv2.resize(
+                    label[key], size, interpolation=cv2.INTER_NEAREST_EXACT
+                )
 
         for key in pixel_spacings:
             if key != "graph":

@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import torch
@@ -475,5 +475,101 @@ def c_wsd_02() -> dict[str, Any]:
                 "mr_open": _capture(lambda: mr_missing_file.open(), project=_proj_opened),
                 "my_open": _capture(lambda: my_missing_file.open(), project=_proj_opened),
             }
+
+    return results
+
+
+def c_wsd_05() -> dict[str, Any]:
+    """C-WSD-05: MultiResPatchSampler and MultiResSampleSampler."""
+    from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile
+    from wsi_data.wholeslidedata.samplers import MultiResPatchSampler, MultiResSampleSampler
+    from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage
+
+    results: dict[str, Any] = {}
+
+    with _patch_wsi_base():
+        # 1. MultiResPatchSampler with pre-opened MultiResWholeSlideImage
+        close_log_opened: list[str] = []
+        wsi_opened = MultiResWholeSlideImage(Path("opened.synthetic"), backend="synthetic")
+        wsi_opened.close = lambda: close_log_opened.append("opened.synthetic")  # type: ignore[method-assign]
+
+        ps = MultiResPatchSampler()
+        results["patch_sampler_opened"] = {
+            "sample": _capture(
+                lambda: ps.sample(wsi_opened, (32, 32), (8, 8), {"target": 0.5, "context": 2.0})
+            ),
+            "close_calls": list(close_log_opened),
+        }
+
+        # 2. MultiResPatchSampler with unopened MultiResWholeSlideImageFile
+        close_log_file: list[str] = []
+
+        def _open_new() -> MultiResWholeSlideImage:
+            inst = MultiResWholeSlideImage(Path("unopened.synthetic"), backend="synthetic")
+            inst.close = lambda: close_log_file.append("unopened.synthetic")  # type: ignore[method-assign]
+            return inst
+
+        wsi_file = MagicMock(spec=MultiResWholeSlideImageFile)
+        wsi_file.open.side_effect = _open_new
+        results["patch_sampler_file"] = {
+            "sample": _capture(
+                lambda: ps.sample(wsi_file, (32, 32), (8, 8), {"target": 0.5, "context": 2.0})
+            ),
+            "open_called": wsi_file.open.call_count,
+            "close_calls": list(close_log_file),
+        }
+
+        # 3. MultiResPatchSampler errors
+        results["patch_sampler_errors"] = {
+            "bad_image": _capture(lambda: ps.sample("not_an_image", (32, 32), (8, 8), {"target": 0.5})),
+            "bad_spacing": _capture(lambda: ps.sample(wsi_opened, (32, 32), (8, 8), {"target": -1.0})),
+        }
+
+        # 4. MultiResSampleSampler with synthetic patch_label_sampler and sample_callbacks
+        class _SyntheticPatchLabelSampler:
+            def sample(self, wsa: Any, point: Any, size: Any, ratio: Any) -> np.ndarray:
+                w, h = int(size[0]), int(size[1])
+                seed = derive_seed("lbl_patch", float(point[0]), float(point[1]), w, h, float(ratio))
+                _, mask = make_image_and_mask(height=h, width=w, seed=seed)
+                return mask
+
+        cb_log: list[str] = []
+
+        class _RecordingCallback:
+            def __call__(self, x_patch: Any, y_patch: Any) -> tuple[Any, Any]:
+                cb_log.append("call")
+                return x_patch, y_patch
+
+            def reset(self) -> None:
+                cb_log.append("reset")
+
+        batch_shape = {("target", 0.5): [(8, 8, 3)], ("context", 2.0): [(8, 8, 3)]}
+        syn_wsa = _make_synthetic_wsa([_make_annotation(0, (8, 8, 48, 48), "tissue", 1)])
+        ss = MultiResSampleSampler(
+            patch_sampler=MultiResPatchSampler(),
+            patch_label_sampler=_SyntheticPatchLabelSampler(),
+            batch_shape=batch_shape,
+            sample_callbacks=[_RecordingCallback()],
+        )
+        results["sample_sampler"] = {
+            "with_callback": _capture(lambda: ss.sample(wsi_opened, syn_wsa, (32, 32))),
+            "callback_log": list(cb_log),
+            "without_callback": _capture(
+                lambda: MultiResSampleSampler(
+                    patch_sampler=MultiResPatchSampler(),
+                    patch_label_sampler=_SyntheticPatchLabelSampler(),
+                    batch_shape=batch_shape,
+                    sample_callbacks=None,
+                ).sample(wsi_opened, syn_wsa, (32, 32))
+            ),
+            "bad_spacing_shape": _capture(
+                lambda: MultiResSampleSampler(
+                    patch_sampler=MultiResPatchSampler(),
+                    patch_label_sampler=_SyntheticPatchLabelSampler(),
+                    batch_shape={("target", -1.0): [(8, 8, 3)]},
+                    sample_callbacks=None,
+                ).sample(wsi_opened, syn_wsa, (32, 32))
+            ),
+        }
 
     return results
