@@ -610,6 +610,11 @@ class DatasetHDF5(Dataset):
 
         return image, mask
 
+    @staticmethod
+    def _mask_channels_last(mask):
+        """Return the mask as H,W,C; the shorter of the first and last axes is the channel axis."""
+        return mask.permute(1, 2, 0) if mask.shape[0] < mask.shape[-1] else mask
+
     def __getitem__(self, i):
         if not hasattr(self, "h5_dataset") or self.h5_dataset is None:
             self.open_hdf5()
@@ -661,22 +666,21 @@ class DatasetHDF5(Dataset):
                 if not isinstance(label, torch.Tensor):
                     label = torch.from_numpy(label).to(torch.uint8)
         else:
-            image = self.transform_image_and_mask(image)
+            image, _ = self.transform_image_and_mask(image)
             if not self.image_only:
-                if not isinstance(label, torch.Tensor):
-                    label = torch.from_numpy(label).to(torch.uint8)
+                label = torch.from_numpy(label)  # keeps the stored dtype
 
-        # By default, ToTensorV2 returns C,H,W image and H,W,C mask
+        # Images are C,H,W here; masks are H,W,C unless they were stored as C,H,W.
         if self.channels_last:
             if self.multiresolution:
                 for key in image:
-                    image[key] = image[key].permute(1, 2, 0)
                     if self.segmentation and not self.image_only:
-                        label[key] = label[key].permute(1, 2, 0)
+                        label[key] = self._mask_channels_last(label[key])
+                    image[key] = image[key].permute(1, 2, 0)
             else:
-                image = image.permute(1, 2, 0)
                 if self.segmentation and not self.image_only:
-                    label = label.permute(1, 2, 0)
+                    label = self._mask_channels_last(label)
+                image = image.permute(1, 2, 0)
         # else:
         #     if self.segmentation and not self.image_only:
         #         if self.multiresolution:

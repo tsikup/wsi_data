@@ -386,3 +386,363 @@ actual = "'ok'"
 reason = "Single-resolution segmentation items can be read instead of raising KeyError."
 step = "S11"
 approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.exception"
+expected = "{'message': \"'tuple' object has no attribute 'permute'\", 'type': 'builtins.AttributeError'}"
+actual = "None"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.result"
+expected = "None"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (16, 16, 3) sha256:a822758e44b7dc594ba523c5f989b975b52276132747545d2af8e1755739e6a0, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [16, 16, 3]}"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only.result.item0"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:e7fa47b20bdd70e448f9f089f97c4002cec1857e5ab0d5e3437653ff22872ed8"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:bb317e3be742d4aef2bf1d7f1c7cf89433c3fd12a0ab4fb47e7c563d51ea319f"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:1ee6a8083a765c3aa0859213fdabf487ffc196b96a78e5dfcc397cdba8c08903"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:ab7dca1c450b75f12652df92acf2e62f77611cb42eab6dd2acb69e76cb6a28b8"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+actual = "dtype of ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+actual = "dtype of ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986"
+actual = "dtype of ndarray <i8 (1,) sha256:d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986"
+actual = "dtype of ndarray <i8 (1,) sha256:d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+actual = "dtype of ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.exception"
+expected = "{'message': \"'tuple' object has no attribute 'permute'\", 'type': 'builtins.AttributeError'}"
+actual = "None"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (16, 16, 3) sha256:a822758e44b7dc594ba523c5f989b975b52276132747545d2af8e1755739e6a0, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [16, 16, 3]}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]})"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_multires.result.item0"
+expected = "({'context': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:fd819852cf81f6817d9a43914e125a4410f5268b05cac802aa8ef4ba18fb1c19, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, 'target': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}}, None)"
+actual = "{'context': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:fd819852cf81f6817d9a43914e125a4410f5268b05cac802aa8ef4ba18fb1c19, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, 'target': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.item0"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:ade43a341f1bae81330a09489292bdbe6457d333b4a5851b1e49c8f5722fea59"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:c28a04510de39c34d2d9b8dcd0798f0336db9ec0b6ec62bc6b493886307686ad"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:8e477e2f0878844f038f16c7ed889cff400c8a68bfa069e46fcb6871f2e30f31"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:4cc2045b423247fceb2b8ee8eb33aa38ad16f3c0600f87827ca5891570760ede"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
