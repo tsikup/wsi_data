@@ -1,4 +1,4 @@
-"""The C-H5-04 and C-H5-05 case bodies, ported from the frozen B5 capture script.
+"""The C-H5-01, C-H5-02, C-H5-04 and C-H5-05 case bodies, ported from the frozen B5 capture script.
 
 The HDF5 files are synthetic; the dataset code under test is real. The bodies follow the
 frozen ones so that the results stay comparable. Differences are marked "Ported:".
@@ -6,15 +6,17 @@ frozen ones so that the results stay comparable. Differences are marked "Ported:
 from __future__ import annotations
 
 import tempfile
+import warnings
 from pathlib import Path
 from typing import Any
 
 import albumentations as A
 import h5py
 import numpy as np
+import torch
 
 from parity.cases_tiles import observe
-from parity.cases_wsd import make_image_and_mask, qualname
+from parity.cases_wsd import make_image_and_mask, normalize_temp_paths, qualname, snap
 
 
 def _write_dataset_hdf5_fixtures(root: Path) -> tuple[str, str]:
@@ -326,3 +328,220 @@ def c_h5_05() -> dict[str, Any]:
         )
         out["err_classification_channels_last"] = observe(_cls_channels_last_err)
     return out
+
+
+def _write_feature_slide(
+    path: Path,
+    *,
+    n_patches: int,
+    feat_dim: int,
+    label: int,
+    group: int,
+    survtime: float,
+    event: int,
+    with_coords: bool,
+    seed: int,
+) -> Path:
+    rng = np.random.default_rng(seed)
+    with h5py.File(path, "x") as handle:
+        handle.create_dataset(
+            "features_target",
+            data=rng.standard_normal((n_patches, feat_dim)).astype(np.float32),
+            dtype=np.float32,
+        )
+        handle.create_dataset(
+            "features_context",
+            data=rng.standard_normal((n_patches, feat_dim)).astype(np.float32),
+            dtype=np.float32,
+        )
+        handle.create_dataset("labels", data=np.array([label], dtype=np.int64), dtype=np.int64)
+        handle.create_dataset("labels_group", data=np.array([group], dtype=np.int64), dtype=np.int64)
+        handle.create_dataset("survtime", data=np.array([survtime], dtype=np.float64), dtype=np.float64)
+        handle.create_dataset("event", data=np.array([event], dtype=np.uint8), dtype=np.uint8)
+        if with_coords:
+            xs = np.arange(n_patches, dtype=np.int32).reshape(-1, 1) * 16
+            ys = (np.arange(n_patches, dtype=np.int32).reshape(-1, 1) + 1) * 32
+            handle.create_dataset("coords_x", data=xs, dtype=np.int32)
+            handle.create_dataset("coords_y", data=ys, dtype=np.int32)
+    return path
+
+
+def _project_feature_ds_state(ds: Any) -> dict[str, Any]:
+    return {
+        "class": qualname(ds),
+        "len": len(ds),
+        "shape": ds.shape,
+        "n_groups": ds.n_groups,
+        "multiresolution": ds.multiresolution,
+        "features_shape": ds.features_shape,
+        "labels_shape": ds.labels_shape,
+        "base_label": ds.base_label,
+        "load_ram": getattr(ds, "load_ram", None),  # Ported: the attribute was removed
+        "slides": list(ds.slides),
+    }
+
+
+def c_h5_01() -> dict[str, Any]:
+    """C-H5-01: FeatureDatasetHDF5 core dataset APIs and failure paths.
+
+    Ported: load_ram is not passed, and the subcase read_hdf5_load_ram_false is left out, because the option is gone.
+    """
+    from wsi_data.datasets.h5_datasets import FeatureDatasetHDF5
+
+    out: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="b5_h5_01_") as tmpdir:
+        root = Path(tmpdir)
+        slides_dir = root / "slides"
+        empty_dir = root / "empty"
+        slides_dir.mkdir()
+        empty_dir.mkdir()
+
+        _write_feature_slide(
+            slides_dir / "slide_0.h5",
+            n_patches=4, feat_dim=6, label=1, group=0, survtime=12.5, event=1, with_coords=True, seed=101,
+        )
+        _write_feature_slide(
+            slides_dir / "slide_1.h5",
+            n_patches=3, feat_dim=6, label=2, group=1, survtime=24.0, event=0, with_coords=False, seed=102,
+        )
+        _write_feature_slide(
+            slides_dir / "slide_2.h5",
+            n_patches=5, feat_dim=6, label=1, group=0, survtime=36.5, event=1, with_coords=True, seed=103,
+        )
+
+        std_cols = {"features_target": "features_target", "labels": "labels", "labels_group": "labels_group"}
+        surv_cols = {
+            "features_target": "features_target",
+            "features_context": "features_context",
+            "labels": "labels",
+            "labels_group": "labels_group",
+            "survtime": "survtime",
+            "event": "event",
+        }
+
+        ds_std = FeatureDatasetHDF5(str(slides_dir), dict(std_cols), base_label=1)
+        ds_surv = FeatureDatasetHDF5(str(slides_dir), dict(surv_cols), base_label=0)
+        ds_nolab = FeatureDatasetHDF5(str(slides_dir), {"features_target": "features_target"})
+
+        out["init_standard"] = observe(lambda: _project_feature_ds_state(ds_std))
+        out["init_multires_survival"] = observe(lambda: _project_feature_ds_state(ds_surv))
+        out["init_no_labels"] = observe(lambda: {
+            "state": _project_feature_ds_state(ds_nolab),
+            "item0": ds_nolab[0],
+        })
+
+        def _init_empty() -> dict[str, Any]:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                ds_empty = FeatureDatasetHDF5(str(empty_dir), {"features_target": "features_target"})
+            return {
+                "state": _project_feature_ds_state(ds_empty),
+                "warnings": [
+                    {"category": qualname(w.category), "message": normalize_temp_paths(str(w.message))}
+                    for w in caught
+                ],
+            }
+
+        out["init_empty_dir"] = observe(_init_empty)
+        out["getitem_standard_all"] = [observe(ds_std.__getitem__, i) for i in range(len(ds_std))]
+        out["get_item_standard_0"] = observe(ds_std.get_item, 0)
+        out["getitem_survival_all"] = [observe(ds_surv.__getitem__, i) for i in range(len(ds_surv))]
+        out["get_item_on_slide_name_str"] = observe(ds_std.get_item_on_slide_name, "slide_0.h5")
+        out["get_item_on_slide_name_path"] = observe(ds_std.get_item_on_slide_name, Path("slide_1.h5"))
+        out["get_item_on_slide_name_explicit_dir"] = observe(
+            ds_std.get_item_on_slide_name, "slide_2.h5", str(slides_dir)
+        )
+        out["read_hdf5_load_ram_true"] = observe(
+            ds_std.read_hdf5, str(slides_dir / "slide_0.h5")
+        )
+
+        out["get_labels_default"] = observe(ds_std.get_labels)
+        out["get_labels_group"] = observe(ds_std.get_labels, "labels_group")
+        out["get_label_distribution_str"] = observe(ds_std.get_label_distribution, "labels")
+
+        def _dist_list() -> dict[str, Any]:
+            dist, labels = ds_std.get_label_distribution(["labels", "labels_group"])
+            return {
+                "type": qualname(dist),
+                "index_names": list(dist.index.names),
+                "index": [[snap(x) for x in k] for k in dist.index.tolist()],
+                "values": dist.to_numpy(),
+                "labels": labels,
+            }
+
+        def _dist_fig() -> Any:
+            # Ported: figures were removed, so the call fails before a figure is described.
+            return ds_std.get_label_distribution("labels", replace_names={1: "A", 2: "B"}, as_figure=True)
+
+        out["get_label_distribution_list"] = observe(_dist_list)
+        out["get_label_distribution_figure"] = observe(_dist_fig)
+
+        out["err_none_data_cols"] = observe(
+            lambda: FeatureDatasetHDF5(str(slides_dir), None)
+        )
+        out["err_missing_features_target"] = observe(
+            lambda: FeatureDatasetHDF5(str(slides_dir), {"labels": "labels"})
+        )
+        out["err_missing_dir"] = observe(
+            lambda: FeatureDatasetHDF5(str(root / "missing_dir"), {"features_target": "features_target"})
+        )
+        out["err_missing_slide_name"] = observe(ds_std.get_item_on_slide_name, "missing.h5")
+        out["err_read_hdf5_missing_file"] = observe(
+            ds_std.read_hdf5, str(slides_dir / "missing.h5")
+        )
+        out["err_oob_index"] = observe(ds_std.__getitem__, 99)
+        out["err_get_labels_missing_key"] = observe(ds_std.get_labels, "missing_key")
+    return out
+
+
+def c_h5_02() -> dict[str, Any]:
+    """C-H5-02: FeatureDatasetHDF5.collate, collate_fair, and surv_collate."""
+    from wsi_data.datasets.h5_datasets import FeatureDatasetHDF5
+
+    def _make_batch(include_group: bool = True, include_surv: bool = False) -> list[dict[str, Any]]:
+        rng = np.random.default_rng(202)
+        items: list[dict[str, Any]] = []
+        for idx, n_patches in enumerate((4, 2)):
+            feats: dict[str, Any] = {
+                "features": torch.from_numpy(rng.standard_normal((n_patches, 6)).astype(np.float32))
+            }
+            if include_surv:
+                feats["features_context"] = torch.from_numpy(
+                    rng.standard_normal((n_patches, 6)).astype(np.float32)
+                )
+            item: dict[str, Any] = {
+                "features": feats,
+                "labels": torch.tensor([idx + 1], dtype=torch.int64),
+                "slide_name": f"slide_{idx}.h5",
+                "coords": torch.arange(n_patches * 2, dtype=torch.float32).reshape(n_patches, 2),
+                "index": idx,
+            }
+            if include_group:
+                item["labels_group"] = torch.tensor([idx % 2], dtype=torch.int64)
+            if include_surv:
+                item["survtime"] = torch.tensor([10.5 * (idx + 1)], dtype=torch.float64)
+                item["event"] = torch.tensor([idx % 2], dtype=torch.uint8)
+            items.append(item)
+        return items
+
+    return {
+        "collate_varlen": observe(FeatureDatasetHDF5.collate, _make_batch(include_group=True)),
+        "collate_single": observe(FeatureDatasetHDF5.collate, _make_batch(include_group=True)[:1]),
+        "collate_fair_varlen": observe(FeatureDatasetHDF5.collate_fair, _make_batch(include_group=True)),
+        "surv_collate_varlen": observe(
+            FeatureDatasetHDF5.surv_collate, _make_batch(include_group=True, include_surv=True)
+        ),
+        "err_collate_empty": observe(FeatureDatasetHDF5.collate, []),
+        "err_collate_fair_empty": observe(FeatureDatasetHDF5.collate_fair, []),
+        "err_surv_collate_empty": observe(FeatureDatasetHDF5.surv_collate, []),
+        "err_collate_missing_key": observe(
+            FeatureDatasetHDF5.collate, [{"features": {"features": torch.zeros((2, 3))}}]
+        ),
+        "err_collate_fair_missing_group": observe(
+            FeatureDatasetHDF5.collate_fair, _make_batch(include_group=False)
+        ),
+        "err_surv_collate_missing_surv": observe(
+            FeatureDatasetHDF5.surv_collate, _make_batch(include_group=True, include_surv=False)
+        ),
+        "err_collate_malformed_item": observe(FeatureDatasetHDF5.collate, [123]),
+    }

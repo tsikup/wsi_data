@@ -38,6 +38,18 @@ The package declares the following immutable Git revisions directly in `pyprojec
 - **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader were removed in the rewrite.
 - **he_preprocessing v2**: Tissue filtering and `normalized` or `masked` blur need tiles of at least 21x21 pixels. `filters2apply` must contain all 15 settings of `he_preprocessing.pipeline.config.FilterConfig`, even for disabled filters; `stain_normalizer` and `stain_norm_reference` are optional, and unknown keys are rejected. Stain normalization needs a fitted he_preprocessing v2 normalizer, its `.npz` file, or reference CSVs in `stain_norm_reference`; old `.pickle` files are rejected. `stain_norm_mask` has the same 21x21 limit.
 
+## Labels in `FeatureDatasetHDF5`
+
+Slides are sorted by file name. If you saved train/test splits as index numbers, check them: older versions used the order of the file system, which can differ between machines.
+
+| `data_cols` | File | Item label |
+|---|---|---|
+| names `labels` | has it | the label, minus `base_label` |
+| names `labels` | lacks it | `KeyError`; `None` with `require_label=False` |
+| no `labels` | any | `None` |
+
+The same holds for `labels_group`, without `base_label`. Text, empty or linked labels always raise `ValueError`. Older versions returned -100 for a missing label. If no slide in a batch has a label, the collate functions return `None`; if only some do, they raise `ValueError`.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

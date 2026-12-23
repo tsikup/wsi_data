@@ -12,6 +12,18 @@ import torch
 from torch.utils.data import Dataset
 from torchvision import transforms as T
 
+from wsi_data.datasets.h5_reader import _read_label
+
+
+def _stack_labels(labels, slide_names):
+    """Stack one label per slide, or return None if no slide has one."""
+    unlabeled = [name for label, name in zip(labels, slide_names) if label is None]
+    if unlabeled and len(unlabeled) == len(labels):
+        return None
+    if unlabeled:
+        raise ValueError(f"Some slides in the batch have no label: {unlabeled}")
+    return torch.vstack(labels)
+
 
 class FeatureDatasetHDF5(Dataset):
     """
@@ -23,30 +35,30 @@ class FeatureDatasetHDF5(Dataset):
         data_dir: str,
         data_cols: Dict[str, str],
         base_label: int = 0,
-        load_ram: bool = True,
+        require_label: bool = True,
     ):
         """
         :param data_dir: hdf5 folder
         :param data_cols: hdf5 dataset name, e.g.
                 {
-                    "features": "features",
+                    "features_target": "features",
                     "features_context": "features_context",
                     "labels": "labels"
                 }
-        :param base_label: label offset
-        :param load_ram: load data into RAM
+            Without "labels" (or "labels_group") the items have None for it.
+        :param base_label: number subtracted from "labels" in the items
+        :param require_label: raise KeyError if a file lacks a label named in
+            data_cols; if False, the item has None instead
         """
         assert data_cols is not None
 
         self.data_dir = data_dir
         self.data_cols = data_cols
         self.base_label = base_label
-        self.load_ram = load_ram
+        self.require_label = require_label
 
         self.multiresolution = (
-            len(self.data_cols) > 2
-            if "labels" in self.data_cols
-            else len(self.data_cols) > 1
+            sum(key.startswith("features") for key in self.data_cols) > 1
         )
 
         assert (
@@ -54,11 +66,17 @@ class FeatureDatasetHDF5(Dataset):
             and self.data_cols["features_target"] is not None
         ), "`features_target` is required in `data_cols`"
 
+        self.survival = any(
+            key in self.data_cols for key in ("survtime", "event", "status")
+        )
+        if self.survival and not {"survtime", "event"} <= set(self.data_cols):
+            raise ValueError("Survival data needs `survtime` and `event` in `data_cols`")
+
         assert os.path.isdir(data_dir), f"{data_dir} is not a directory"
 
         # self.h5_dataset = None
         # self.labels = None
-        self.slides = glob.glob(os.path.join(data_dir, "*.h5"))
+        self.slides = sorted(glob.glob(os.path.join(data_dir, "*.h5")))
 
         if len(self.slides) == 0:
             warnings.warn(f"No hdf5 files found in {data_dir}")
@@ -87,7 +105,7 @@ class FeatureDatasetHDF5(Dataset):
             slide_name.append(item["slide_name"])
             coords.append(item["coords"])
             indices.append(torch.tensor(item["index"]))
-        target = torch.vstack(target)
+        target = _stack_labels(target, slide_name)
         indices = torch.vstack(indices)
         return {
             "features": data,
@@ -112,8 +130,8 @@ class FeatureDatasetHDF5(Dataset):
             slide_name.append(item["slide_name"])
             coords.append(item["coords"])
             indices.append(torch.tensor(item["index"]))
-        target = torch.vstack(target)
-        target_group = torch.vstack(target_group)
+        target = _stack_labels(target, slide_name)
+        target_group = _stack_labels(target_group, slide_name)
         indices = torch.vstack(indices)
         return {
             "features": data,
@@ -143,7 +161,7 @@ class FeatureDatasetHDF5(Dataset):
             indices.append(torch.tensor(item["index"]))
         event = torch.vstack(event)
         survtime = torch.vstack(survtime)
-        target = torch.vstack(target)
+        target = _stack_labels(target, slide_name)
         indices = torch.vstack(indices)
         return {
             "features": data,
@@ -155,42 +173,41 @@ class FeatureDatasetHDF5(Dataset):
             "index": indices,
         }
 
-    def read_hdf5(self, h5_path, load_ram=False):
-        def is_survival_data(_key: str):
-            return _key == "survtime" or _key == "event" or _key == "status"
+    def _first_label(self, h5_file, label_key, require_label):
+        name = self.data_cols[label_key]
+        try:
+            label = _read_label(h5_file, name, require_label=require_label)
+        except KeyError:
+            raise KeyError(f"No label {name!r} in {h5_file.filename}") from None
+        return None if label is None else np.atleast_1d(label)[0]
 
+    def _label_tensor(self, h5_file, label_key):
+        if self.data_cols.get(label_key) is None:
+            return None
+        label = self._first_label(h5_file, label_key, self.require_label)
+        if label is None:
+            return None
+        if label_key == "labels":
+            if self.base_label and label.dtype.kind in "biu":
+                label = label.astype(np.int64)
+            label = label - self.base_label
+        return torch.from_numpy(np.array([label], dtype=label.dtype))
+
+    def read_hdf5(self, h5_path):
         assert os.path.exists(h5_path), f"{h5_path} does not exist"
 
         # Open hdf5 file where images and labels are stored
         with h5py.File(h5_path, "r") as h5_dataset:
-            features_dict = dict()
-            survival = False
-            for key in self.data_cols:
-                if is_survival_data(key):
-                    survival = True
-                    continue
-                if not key.startswith("labels"):
-                    features = h5_dataset[self.data_cols[key]]
-                    features = torch.from_numpy(features[...]) if load_ram else features
-                    features_dict[key] = features
+            features_dict = {
+                key: torch.from_numpy(h5_dataset[name][...])
+                for key, name in self.data_cols.items()
+                if not key.startswith("labels")
+                and key not in ("survtime", "event", "status")
+            }
+            label = self._label_tensor(h5_dataset, "labels")
+            label_group = self._label_tensor(h5_dataset, "labels_group")
 
-            try:
-                label = h5_dataset[self.data_cols["labels"]][0] - self.base_label
-                label = torch.from_numpy(np.array([label], dtype=label.dtype))
-            except (KeyError, TypeError) as e:
-                label = -100
-                label = torch.from_numpy(np.array([label]))
-
-            try:
-                label_group = h5_dataset[self.data_cols["labels_group"]][0]
-                label_group = torch.from_numpy(
-                    np.array([label_group], dtype=label_group.dtype)
-                )
-            except (KeyError, TypeError) as e:
-                label_group = -100
-                label_group = torch.from_numpy(np.array([label_group]))
-
-            if survival:
+            if self.survival:
                 survtime = h5_dataset[self.data_cols["survtime"]][0]
                 survtime = torch.from_numpy(np.array([survtime], dtype=float))
 
@@ -207,7 +224,7 @@ class FeatureDatasetHDF5(Dataset):
                 coords = -torch.ones(1, 2)
 
         features_dict["features"] = features_dict.pop("features_target")
-        if survival:
+        if self.survival:
             return features_dict, label, survtime, event, coords, label_group
         return features_dict, label, coords, label_group
 
@@ -215,8 +232,7 @@ class FeatureDatasetHDF5(Dataset):
         labels = []
         for slide in self.slides:
             with h5py.File(slide, "r") as f:
-                label = f[self.data_cols[label_key]][0]
-                labels.append(label)
+                labels.append(self._first_label(f, label_key, require_label=True))
         return np.array(labels)
 
     def get_label_distribution(
@@ -242,14 +258,14 @@ class FeatureDatasetHDF5(Dataset):
         if _data_dir is None:
             _data_dir = self.data_dir
         h5_path = os.path.join(_data_dir, slide_name)
-        return self.read_hdf5(h5_path, load_ram=self.load_ram)
+        return self.read_hdf5(h5_path)
 
     def get_item(self, i: int):
         return self.__getitem__(i)
 
     def __getitem__(self, i: int):
         h5_path = self.slides[i]
-        data = self.read_hdf5(h5_path, load_ram=self.load_ram)
+        data = self.read_hdf5(h5_path)
         if len(data) == 4:
             features, label, coords, label_group = data
             return {

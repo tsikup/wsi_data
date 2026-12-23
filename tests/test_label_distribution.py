@@ -40,8 +40,7 @@ class TestFeatureDatasetLabelDistribution(unittest.TestCase):
 
         np.testing.assert_array_equal(values, [1, 2])
         np.testing.assert_array_equal(counts, [3, 1])
-        # Slides are listed in file-system order, so only the content is fixed.
-        self.assertEqual(sorted(labels.tolist()), [1, 1, 1, 2])
+        self.assertEqual(labels.tolist(), [1, 2, 1, 1])
 
     def test_counts_label_combinations(self) -> None:
         distribution, labels = self.dataset.get_label_distribution(
@@ -51,9 +50,7 @@ class TestFeatureDatasetLabelDistribution(unittest.TestCase):
         self.assertEqual(distribution.to_dict(), {(1, 0): 2, (1, 1): 1, (2, 1): 1})
         self.assertEqual(list(distribution.index), [(1, 0), (1, 1), (2, 1)])
         self.assertEqual(distribution.index.names, ["labels", "labels_group"])
-        self.assertEqual(
-            sorted(map(tuple, labels.tolist())), [(1, 0), (1, 0), (1, 1), (2, 1)]
-        )
+        self.assertEqual(labels.tolist(), [[1, 0], [2, 1], [1, 0], [1, 1]])
 
     def test_figures_are_removed(self) -> None:
         with self.assertRaises(TypeError):

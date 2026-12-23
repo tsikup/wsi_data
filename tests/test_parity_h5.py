@@ -2,11 +2,19 @@
 import unittest
 from unittest import mock
 
-from parity.cases_h5 import c_h5_04, c_h5_05
+from parity.cases_h5 import c_h5_01, c_h5_02, c_h5_04, c_h5_05
 from parity.compare import compare_case
 from parity.references import load_references
 from parity.runner import check_case
 from wsi_data.datasets.h5_datasets import DatasetHDF5
+
+
+class TestFeatureDatasetParity(unittest.TestCase):
+    def test_dataset(self) -> None:
+        check_case(self, "C-H5-01", c_h5_01, ("read_hdf5_load_ram_false",))
+
+    def test_collate(self) -> None:
+        check_case(self, "C-H5-02", c_h5_02)
 
 
 class TestImageDatasetParity(unittest.TestCase):

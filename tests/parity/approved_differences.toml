@@ -746,3 +746,153 @@ actual = "1"
 reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
 step = "S12"
 approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_read_hdf5_missing_file.after.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_read_hdf5_missing_file.before.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.exception"
+expected = "None"
+actual = "{'message': \"FeatureDatasetHDF5.get_label_distribution() got an unexpected keyword argument 'replace_names'\", 'type': 'builtins.TypeError'}"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.result"
+expected = "{'figure': {'axes_count': 1, 'type': 'matplotlib.figure.Figure', 'xlabels': ['labels']}, 'labels': {'columns': ['labels'], 'type': 'pandas.core.frame.DataFrame', 'values': [['A'], ['B'], ['A']]}}"
+actual = "None"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_list.result.type"
+expected = "'pandas.core.series.Series'"
+actual = "'pandas.Series'"
+reason = "pandas 3 reports the same class under its public name."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_empty_dir.result.state.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_multires_survival.result.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.item0.labels"
+expected = "{'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:013878a8562212fa4f835fbdfdfc8a66f5660acce687e76c3737b1da48915c99, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}"
+actual = "None"
+reason = "Without a label column in data_cols, items have None instead of -100."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.item0.labels_group"
+expected = "{'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:013878a8562212fa4f835fbdfdfc8a66f5660acce687e76c3737b1da48915c99, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}"
+actual = "None"
+reason = "Without a label column in data_cols, items have None instead of -100."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.state.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_standard.result.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_standard.result.multiresolution"
+expected = "True"
+actual = "False"
+reason = "multiresolution counts feature columns only; this dataset has one."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.read_hdf5_load_ram_true.after.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.read_hdf5_load_ram_true.before.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
