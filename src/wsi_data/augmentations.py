@@ -1,3 +1,5 @@
+import os
+import random
 from typing import Dict, List, Union
 
 import albumentations as A
@@ -6,6 +8,36 @@ from albumentations.core.transforms_interface import ImageOnlyTransform
 from wsi_data.utils import to_tuple
 
 from he_preprocessing.imageops import replace_pixels
+
+
+class _RandomCompose(A.Compose):
+    """A Compose that makes new random draws in every process and in every deep copy or pickle.
+
+    albumentations 2 pipelines carry their generators into DataLoader workers, so all workers and
+    epochs would make the same draws.
+    """
+
+    _seeded_in = None  # the process in which the generators were made
+
+    def __call__(self, *args, **kwargs):
+        if self._seeded_in != os.getpid():
+            # PyTorch seeds random differently in each worker it starts.
+            seed = random.getrandbits(64)
+            self.set_random_state(np.random.default_rng(seed), random.Random(seed))
+        return super().__call__(*args, **kwargs)
+
+    def set_random_state(self, random_generator, py_random):
+        super().set_random_state(random_generator, py_random)
+        self._seeded_in = os.getpid()
+
+    def set_random_seed(self, seed):
+        super().set_random_seed(seed)
+        self._seeded_in = None if seed is None else os.getpid()  # None: draw a seed at the next call
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state.pop("_seeded_in", None)
+        return state
 
 
 def get_augmentor(
@@ -112,7 +144,8 @@ def get_augmentor(
         )
 
     # Return current split transform
-    return A.Compose(transforms, additional_targets=additional_targets)
+    compose = _RandomCompose if enable_augmentation and split == "train" else A.Compose
+    return compose(transforms, additional_targets=additional_targets)
 
 
 class ReplaceBackgroundColor(ImageOnlyTransform):

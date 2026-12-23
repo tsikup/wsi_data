@@ -56,6 +56,24 @@ The dataset checks that every input is declared, not what each transform does wi
 affine and elastic transforms of albumentations also move masks. `SelectiveChannelTransform`, or a custom transform
 written only for images, does not, so do not move pixels with those.
 
+## Random draws in training
+
+A training pipeline from `get_augmentor` makes different random draws in every `DataLoader` worker and epoch. To repeat a
+run, seed both generators in a new process, before the first tile:
+
+```python
+random.seed(0)
+torch.manual_seed(0)
+```
+
+- A used pipeline continues its draws; seeding `random` again does not restart it. The same holds for each worker with
+  `persistent_workers=True`. Create a new pipeline, or call `transform.set_random_seed(None)`, to start again; for
+  persistent workers, also create a new `DataLoader`.
+- `transform.set_random_seed(n)` works in the current process only, not in workers. It gives every transform the same
+  stream, so they tend to be applied together.
+- This does not cover pipelines built directly with `A.Compose`: in albumentations 2 all workers then make the same draws.
+- In distributed training, give each rank its own seed.
+
 ## S01 verification
 
 `requirements-verification.txt` pins the macOS ARM64 CPython 3.11 verification environment, including the optional native OpenSlide wheel. It is not a cross-platform lock or a requirement for normal installation. See `S01-verification.md` for the commands, results, and legacy blockers.
