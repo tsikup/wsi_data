@@ -8,18 +8,10 @@ import unittest
 import wsi_data
 
 PACKAGE = Path(wsi_data.__file__).resolve().parent
-# Modules that S10b still has to move to the he_preprocessing v2 import paths.
-MISSING_MODULE = {
-    "wsi_data.augmentations": "he_preprocessing.utils",
-    "wsi_data.datasets.wsi_datasets": "he_preprocessing.filter",
-}
 SCRIPT = """
 import importlib, sys
 sys.path.insert(0, sys.argv[1])
-try:
-    importlib.import_module(sys.argv[2])
-except ModuleNotFoundError as error:
-    sys.exit(f"missing: {error.name}")
+importlib.import_module(sys.argv[2])
 """
 
 
@@ -40,13 +32,12 @@ def import_error(name: str) -> str:
 class TestImports(unittest.TestCase):
     def test_modules_import(self) -> None:
         names = module_names()
-        self.assertTrue(MISSING_MODULE.keys() <= set(names))
+        self.assertIn("wsi_data.datasets.wsi_datasets", names)
         with ThreadPoolExecutor(4) as pool:
             errors = dict(zip(names, pool.map(import_error, names)))
         for name in names:
-            missing = MISSING_MODULE.get(name)
             with self.subTest(module=name):
-                self.assertEqual(errors[name], f"missing: {missing}" if missing else "")
+                self.assertEqual(errors[name], "")
 
 
 if __name__ == "__main__":

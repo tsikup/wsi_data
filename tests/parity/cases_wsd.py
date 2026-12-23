@@ -1,9 +1,9 @@
-"""C-WSD-01 and C-WSD-02 case bodies, ported from the frozen B5 capture scripts.
+"""Snapshot helpers and the C-WSD-01 and C-WSD-02 case bodies, ported from the frozen B5 capture scripts.
 
 Only slide input and output is replaced with synthetic data; the package code under test
 is real. The bodies follow the frozen ones so that the results stay comparable.
 Differences from the frozen bodies are marked "Ported:". The snapshot helpers leave out the
-frozen branches that these two cases never reach; add them back when porting more cases.
+frozen branches that the ported cases never reach; add them back when porting more cases.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from typing import Any, Callable
 from unittest.mock import patch
 
 import numpy as np
+import torch
 from shapely import geometry
 
 _NUMERIC_KINDS = frozenset({"b", "i", "u", "f"})
@@ -29,6 +30,7 @@ _TMP_ROOTS = sorted(
 )
 _TMP_RE = re.compile("(?:" + "|".join(re.escape(r) for r in _TMP_ROOTS) + r")/b5_[^/\s:'\"\],)}<>]+")
 _ADDR_RE = re.compile(r"0x[0-9a-fA-F]+")
+_MOCK_ID_RE = re.compile(r"id='\d+'")
 
 
 def qualname(obj: Any) -> str:
@@ -58,6 +60,12 @@ def snap(value: Any) -> Any:
         arr0 = np.array(value, copy=True)
         val = arr0 if arr0.dtype.kind in _NUMERIC_KINDS else snap(value.item())
         return {"__type__": f"numpy.{t.__name__}", "dtype": str(arr0.dtype), "value": val}
+    if isinstance(value, torch.Tensor):
+        arr = value.detach().cpu().numpy().copy()
+        return {
+            "__type__": "torch.Tensor", "dtype": str(value.dtype), "shape": list(value.shape),
+            "device": value.device.type, "requires_grad": bool(value.requires_grad), "data": snap(arr),
+        }
     if isinstance(value, os.PathLike):
         return {"__type__": qualname(value), "path": normalize_temp_paths(os.fsdecode(value))}
     if t is list:
@@ -93,12 +101,15 @@ def make_image_and_mask(height: int = 32, width: int = 32, seed: int = 0) -> tup
 
 
 def _sanitize_text(text: str) -> str:
-    return _ADDR_RE.sub("<ADDR>", normalize_temp_paths(text))
+    text = _ADDR_RE.sub("<ADDR>", normalize_temp_paths(text))
+    return _MOCK_ID_RE.sub("id='<ID>'", text)
 
 
 def _proj_value(value: Any) -> Any:
     """Explicitly project WSD/non-primitive objects into typed B3-encodable structures."""
     if value is None or type(value) in (bool, int, float, str, np.ndarray) or isinstance(value, np.generic):
+        return snap(value)
+    if isinstance(value, torch.Tensor):
         return snap(value)
     if type(value) is list:
         return [_proj_value(v) for v in value]

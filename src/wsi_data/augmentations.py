@@ -5,7 +5,7 @@ import numpy as np
 from albumentations.core.transforms_interface import ImageOnlyTransform
 from wsi_data.utils import to_tuple
 
-from he_preprocessing.utils.image import replace_pixels
+from he_preprocessing.imageops import replace_pixels
 
 
 def get_augmentor(

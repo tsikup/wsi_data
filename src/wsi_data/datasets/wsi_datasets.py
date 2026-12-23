@@ -1,5 +1,6 @@
 from typing import Dict, List, Union
 
+import numpy as np
 import torch
 from torch.utils.data import Dataset
 from torchvision import transforms as T
@@ -16,8 +17,9 @@ from wsi_data.wholeslidedata.wholeslideimage import (
     MyWholeSlideImage,
 )
 
-from he_preprocessing.filter.filter import apply_filters_to_image
-from he_preprocessing.utils.image import is_blurry, keep_tile, pad_image
+from he_preprocessing.imageops import pad_image
+from he_preprocessing.pipeline.filters import apply_filters_to_image
+from he_preprocessing.tissue import is_blurry, keep_tile
 
 
 class Single_WSI_Dataset(Dataset):
@@ -141,6 +143,8 @@ class Single_WSI_Dataset(Dataset):
                 pad=True,
             ):
                 return None
+            # Temporary, removed in S10c: he_preprocessing v1 changed 0 to 1 in uint8 tiles here.
+            patch = np.maximum(patch, 1)
 
         if blurriness_threshold is not None and is_blurry(
             patch,
@@ -149,14 +153,15 @@ class Single_WSI_Dataset(Dataset):
             masked=self.bluriness_mode == "masked",
         ):
             return None
+        if blurriness_threshold is not None and self.bluriness_mode is not None:
+            patch = np.maximum(patch, 1)  # Temporary, removed in S10c: as above.
 
         if self.filters2apply is not None:
-            patch, _ = apply_filters_to_image(
+            patch = apply_filters_to_image(
                 patch,
                 roi_f=None,
                 slide=self.image_name,
                 filters2apply=self.filters2apply,
-                save=False,
             )
 
         if self.transform is not None:

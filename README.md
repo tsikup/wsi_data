@@ -36,7 +36,7 @@ The package declares the following immutable Git revisions directly in `pyprojec
 ## Optional Extras and Legacy Modules
 
 - **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader were removed in the rewrite.
-- **Legacy submodule imports**: The pinned `he_preprocessing` no longer provides the legacy import paths used by the slide modules. A successful package install and top-level import do not establish slide or augmentation workflow compatibility.
+- **he_preprocessing v2**: Tissue filtering and `normalized` or `masked` blur need tiles of at least 21x21 pixels. `filters2apply` must contain all 15 settings of `he_preprocessing.pipeline.config.FilterConfig`, even for disabled filters; `stain_normalizer` and `stain_norm_reference` are optional, and unknown keys are rejected. Stain normalization needs a fitted he_preprocessing v2 normalizer, its `.npz` file, or reference CSVs in `stain_norm_reference`; old `.pickle` files are rejected. `stain_norm_mask` has the same 21x21 limit.
 
 ## S01 verification
 

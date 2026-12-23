@@ -26,3 +26,213 @@ actual = "{}"
 reason = "MultiResWholeSlideImage.get_tissue_mask was removed: he_preprocessing v2 has no slide-level tissue mask function."
 step = "S10a"
 approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_rgb_false_gray.exception.message"
+expected = "'shape mismatch: value array of shape (2,) could not be broadcast to indexing result of shape (0,8)'"
+actual = "'operands could not be broadcast together with shapes (8,8) (2,) '"
+reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_scalar_rgb_match.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_scalar_rgb_match.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_tuple_rgb.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:c56eca8f2c11b102904dcba81ec792c4f1eae58333b323a76e63909212aa25b2"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_tuple_rgb.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_apply.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_apply.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_roundtrip.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_roundtrip.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_dtype_float32.after.args[0]"
+expected = "ndarray <f4 (4, 4, 3) sha256:abfcc25606f010639a23598080bcc72a3ef90d68589c6efc00024cf2ddbf5cce"
+actual = "ndarray <f4 (4, 4, 3) sha256:5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_dtype_float32.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_shape_1d.exception.message"
+expected = "'shape mismatch: value array of shape (3,) could not be broadcast to indexing result of shape (0,)'"
+actual = "'operands could not be broadcast together with shapes (8,) (3,) '"
+reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_rgb_false.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_scalar_rgb.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_tuple_rgb.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.exception"
+expected = "None"
+actual = "{'message': 'tile must be at least 21x21 pixels, got shape (8, 8, 3)', 'type': 'builtins.ValueError'}"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.result"
+expected = "{'target': {'img_array': ndarray |u1 (8, 8, 3) sha256:f3909c25171c3ba83948fff163eafedadbd5db5ceb63415bd7b9173839be245a, 'spacing': 0.5, 'x': 12, 'y': 12}}"
+actual = "None"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.exception"
+expected = "None"
+actual = "{'message': 'tile must be at least 21x21 pixels, got shape (8, 8, 3)', 'type': 'builtins.ValueError'}"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.result"
+expected = "{'target': {'img_array': ndarray |u1 (8, 8, 3) sha256:f3909c25171c3ba83948fff163eafedadbd5db5ceb63415bd7b9173839be245a, 'spacing': 0.5, 'x': 12, 'y': 12}}"
+actual = "None"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
