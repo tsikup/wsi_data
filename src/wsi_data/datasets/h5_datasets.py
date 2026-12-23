@@ -222,30 +222,19 @@ class FeatureDatasetHDF5(Dataset):
     def get_label_distribution(
         self,
         label_key: Union[str, List[str]] = "labels",
-        replace_names: Dict = None,
-        as_figure=False,
     ):
         import pandas as pd
-        import seaborn as sns
 
         if isinstance(label_key, list):
             labels = [self.get_labels(_label_key) for _label_key in label_key]
         else:
             labels = self.get_labels(label_key)
-        if as_figure:
-            assert isinstance(label_key, str)
-            labels = pd.DataFrame(labels, columns=[label_key])
-            if replace_names is not None:
-                labels.replace(replace_names, inplace=True)
-            fig = sns.displot(labels, x=label_key, shrink=0.8)
-            label_dist = fig.figure
+        if isinstance(label_key, str):
+            label_dist = np.unique(labels, return_counts=True)
         else:
-            if isinstance(label_key, str):
-                label_dist = np.unique(labels, return_counts=True)
-            else:
-                labels = np.array(labels).T
-                label_dist = pd.DataFrame(labels, columns=label_key)
-                label_dist = label_dist.value_counts().sort_index()
+            labels = np.array(labels).T
+            label_dist = pd.DataFrame(labels, columns=label_key)
+            label_dist = label_dist.value_counts().sort_index()
 
         return label_dist, labels
 
@@ -466,10 +455,7 @@ class DatasetHDF5(Dataset):
                 else:
                     self.labels = self.h5_dataset[self.data_cols["labels"]]
 
-    def get_label_distribution(self, replace_names: Dict = None, as_figure=False):
-        import pandas as pd
-        import seaborn as sns
-
+    def get_label_distribution(self):
         if self.data_cols["labels"] is not None:
             with h5py.File(self.h5_path, "r") as f:
                 if self.segmentation:
@@ -479,17 +465,7 @@ class DatasetHDF5(Dataset):
                             continue
                         labels[key] = f[self.data_cols["labels"][key]][...]
                 labels = f[self.data_cols["labels"]][...]
-                if as_figure:
-                    if self.segmentation:
-                        labels = pd.DataFrame(labels)
-                    else:
-                        labels = pd.DataFrame(labels, columns=["label"])
-                    if replace_names is not None:
-                        labels.replace(replace_names, inplace=True)
-                    fig = sns.displot(labels, x="label", shrink=0.8)
-                    label_dist = fig.figure
-                else:
-                    label_dist = np.unique(labels, return_counts=True)
+                label_dist = np.unique(labels, return_counts=True)
             return label_dist
         return None
 
