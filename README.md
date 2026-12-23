@@ -56,6 +56,12 @@ The dataset checks that every input is declared, not what each transform does wi
 affine and elastic transforms of albumentations also move masks. `SelectiveChannelTransform`, or a custom transform
 written only for images, does not, so do not move pixels with those.
 
+## Arguments of `get_augmentor`
+
+Only `patch_size` can be passed by position. `enable_stain_augmentation` is now `hsv`, still on by default.
+`ReplaceBackgroundColor` no longer takes `always_apply`: `p` alone decides, passed by keyword. The removed names, and
+other arguments passed by position, raise `TypeError`.
+
 ## Random draws in training
 
 A training pipeline from `get_augmentor` makes different random draws in every `DataLoader` worker and epoch. To repeat a

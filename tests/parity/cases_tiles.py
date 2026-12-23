@@ -127,15 +127,15 @@ def c_aug_01() -> dict[str, Any]:
         }
 
     def _apply(img: np.ndarray, old_c: Any, new_c: Any, rgb: bool) -> np.ndarray:
-        t = ReplaceBackgroundColor(old_color=old_c, new_color=new_c, rgb=rgb, always_apply=True, p=1.0)
+        t = ReplaceBackgroundColor(old_color=old_c, new_color=new_c, rgb=rgb, p=1.0)
         return t.apply(img)
 
     def _compose_apply(img: np.ndarray) -> np.ndarray:
-        comp = A.Compose([ReplaceBackgroundColor(old_color=0, new_color=230, rgb=True, always_apply=True, p=1.0)])
+        comp = A.Compose([ReplaceBackgroundColor(old_color=0, new_color=230, rgb=True, p=1.0)])
         return comp(image=img)["image"]
 
     def _compose_roundtrip(img: np.ndarray) -> np.ndarray:
-        comp = A.Compose([ReplaceBackgroundColor(old_color=0, new_color=230, rgb=True, always_apply=True, p=1.0)])
+        comp = A.Compose([ReplaceBackgroundColor(old_color=0, new_color=230, rgb=True, p=1.0)])
         rebuilt = A.from_dict(A.to_dict(comp))
         return rebuilt(image=img)["image"]
 
@@ -173,7 +173,7 @@ def c_aug_04() -> dict[str, Any]:
         comp = get_augmentor(
             patch_size=patch_size,
             enable_augmentation=enable_aug,
-            enable_stain_augmentation=enable_stain,
+            hsv=enable_stain,
             replace_background=replace_bg,
             constant_pad_value=constant_pad_value,
             split=split,

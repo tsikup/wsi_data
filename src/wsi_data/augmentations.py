@@ -42,8 +42,9 @@ class _RandomCompose(A.Compose):
 
 def get_augmentor(
     patch_size=512,
+    *,
     enable_augmentation=True,
-    enable_stain_augmentation=True,
+    hsv=True,
     replace_background=True,
     constant_pad_value=230,
     split="train",
@@ -85,7 +86,7 @@ def get_augmentor(
         # transforms.append(A.GaussianBlur(p=0.3))
 
         # Stain augmentation
-        if enable_stain_augmentation:
+        if hsv:
             transforms.append(
                 A.OneOf(
                     [
@@ -138,7 +139,6 @@ def get_augmentor(
                 old_color=0,
                 new_color=constant_pad_value,
                 rgb=True,
-                always_apply=True,
                 p=1.0,
             ),
         )
@@ -154,10 +154,10 @@ class ReplaceBackgroundColor(ImageOnlyTransform):
         old_color: Union[int, List[int]],
         new_color: Union[int, List[int]],
         rgb: bool = True,
-        always_apply=True,
+        *,
         p=1.0,
     ):
-        super(ReplaceBackgroundColor, self).__init__(always_apply, p)
+        super().__init__(p=p)
         self.old_color = to_tuple(old_color, shape=3 if rgb else 2)
         self.new_color = to_tuple(new_color, shape=3 if rgb else 2)
 

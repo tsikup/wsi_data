@@ -145,7 +145,7 @@ class TestOneProcess(unittest.TestCase):
     def test_transforms_draw_independently(self) -> None:
         # Flips and transpose at 50% each leave 12.5% unchanged; with one stream per transform it would be 50%.
         random.seed(5)
-        transform = pipeline(enable_stain_augmentation=False)
+        transform = pipeline(hsv=False)
         applied = {"HorizontalFlip": [], "VerticalFlip": [], "Transpose": []}
         members = [t for t in transform.transforms if type(t).__name__ in applied]
         self.assertEqual(len(members), 3)
