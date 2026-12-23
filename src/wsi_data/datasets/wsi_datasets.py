@@ -1,8 +1,7 @@
-from typing import Dict, List, Union
+from typing import Callable, Dict, List, Union
 
 import torch
 from torch.utils.data import Dataset
-from torchvision import transforms as T
 import albumentations as A
 from wholeslidedata import WholeSlideAnnotation
 from wholeslidedata.annotation.types import PolygonAnnotation as WSDPolygon
@@ -29,8 +28,12 @@ class Single_WSI_Dataset(Dataset):
 
     @staticmethod
     def collate_fn(batch):
-        key = "target"
-        batch = list(filter(lambda x: x[key]["img_array"] is not None, batch))
+        batch = [
+            item
+            for item in batch
+            if item["target"]["img_array"] is not None
+            and all(tile["img_array"] is not None for tile in item.values())
+        ]
         if len(batch) == 0:
             return []
         return torch.utils.data.dataloader.default_collate(batch)
@@ -44,7 +47,7 @@ class Single_WSI_Dataset(Dataset):
         annotations: List[WSDPolygon],
         tile_size: int = 512,
         spacing: Union[Dict[str, float], float] = 0.5,
-        transform: Union[T.Compose, None] = None,
+        transform: Union[A.Compose, Callable, None] = None,
         filters2apply: Union[dict, None] = None,
         blurriness_threshold: Union[dict, int, None] = None,
         bluriness_mode: str = None,
@@ -56,6 +59,11 @@ class Single_WSI_Dataset(Dataset):
         """
         :param image_file: A WholeSlideImageFile object
         :param annotations: A list of WSDPolygon objects
+        :param transform: An albumentations Compose, applied to all images and masks of a tile together.
+            With several resolutions it must declare the others, for example
+            additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
+            One resolution without masks also accepts any function of the image. A transform that moves pixels
+            must support masks: SelectiveChannelTransform, or a custom one for images only, leaves them in place.
         """
         assert bluriness_mode in [
             "masked",
@@ -82,7 +90,6 @@ class Single_WSI_Dataset(Dataset):
 
         self.multires = isinstance(self.spacing, dict)
 
-        self.transform = transform
         self.filters2apply = filters2apply
         self.blurriness_threshold = blurriness_threshold
         self.bluriness_mode = bluriness_mode
@@ -91,6 +98,7 @@ class Single_WSI_Dataset(Dataset):
         self.segmentation = segmentation
 
         self.assert_validity()
+        self.transform = transform
 
     def __len__(self):
         return self.dataset_size
@@ -122,6 +130,41 @@ class Single_WSI_Dataset(Dataset):
                 assert isinstance(
                     self.blurriness_threshold, int
                 ), "Blurriness threshold is required to be an integer for Uniresolution-WSI."
+
+    @property
+    def transform(self):
+        return self._transform
+
+    @transform.setter
+    def transform(self, transform):
+        self._check_transform(transform)
+        self._transform = transform
+
+    def _check_transform(self, transform):
+        """Raise if some images or masks of a tile would not go through the transform."""
+        if transform is None or not (self.multires or self.segmentation):
+            return
+        if not isinstance(transform, A.Compose):
+            raise ValueError(
+                "Several resolutions or masks need an albumentations.Compose transform, "
+                "so that all images and masks are changed together."
+            )
+        if not self.multires:
+            return
+        needed = {}
+        for key in self.spacing:
+            if key in ("target", "details"):  # the main input, and one that is never read
+                continue
+            needed[key] = "image"
+            if self.segmentation:
+                needed[f"{key}_mask"] = "mask"
+        declared = transform.additional_targets or {}
+        missing = {k: v for k, v in needed.items() if declared.get(k) != v}
+        if missing:
+            raise ValueError(
+                f"The transform would skip some inputs. Create it with additional_targets={needed}; "
+                f"missing: {missing}."
+            )
 
     def get_item(self, i):
         return self.__getitem__(i)
@@ -173,6 +216,23 @@ class Single_WSI_Dataset(Dataset):
             self.wsa = self.wsa.open()
             self.wsi.annotation = self.wsa
 
+    def _apply_compose(self, o_data):
+        """Apply an albumentations transform to all images and masks of one tile together."""
+        if not isinstance(self.transform, A.Compose):
+            return
+        if any(tile["img_array"] is None for tile in o_data.values()):
+            return  # collate_fn drops this item
+        inputs = {}
+        for key, tile in o_data.items():
+            inputs["image" if key == "target" else key] = tile["img_array"]
+            if self.segmentation:
+                inputs["mask" if key == "target" else f"{key}_mask"] = tile["mask_array"]
+        outputs = self.transform(**inputs)
+        for key, tile in o_data.items():
+            tile["img_array"] = outputs["image" if key == "target" else key]
+            if self.segmentation:
+                tile["mask_array"] = outputs["mask" if key == "target" else f"{key}_mask"]
+
     def __getitem__(self, i):
         """
         :param i: The index of the item to be returned
@@ -206,9 +266,7 @@ class Single_WSI_Dataset(Dataset):
 
         if self.multires:
             o_data = dict()
-            image_keys = []
             for key in data.keys():
-                image_keys.append(key)
                 o_data[key] = dict()
                 o_data[key]["img_array"] = self._preprocess(
                     data[key],
@@ -224,21 +282,12 @@ class Single_WSI_Dataset(Dataset):
                 o_data[key]["spacing"] = self.spacing[key]
                 if self.segmentation:
                     o_data[key]["mask_array"] = mask[key]
-            if self.transform is not None and isinstance(self.transform, A.Compose):
-                kwargs = {"image": o_data['target']["img_array"]}
-                for res in image_keys:
-                    if res == 'target':
-                        continue
-                    kwargs[res] = o_data[res]["img_array"]
-                transformed = self.transform(**kwargs)
-                transformed = dict(transformed)
-                for res in image_keys:
-                    if res == 'target':
-                        o_data['target']["img_array"] = transformed['image']
-                    else:
-                        o_data[res]["img_array"] = transformed[res]
+            self._apply_compose(o_data)
             return o_data
         else:
+            if isinstance(data, dict):  # a multiresolution file read at one spacing
+                data = data["target"]
+                mask = mask["target"] if self.segmentation else None
             o_data = {
                 "target": {
                     "img_array": self._preprocess(
@@ -253,4 +302,5 @@ class Single_WSI_Dataset(Dataset):
             }
             if self.segmentation:
                 o_data["target"]["mask_array"] = mask
+            self._apply_compose(o_data)
             return o_data

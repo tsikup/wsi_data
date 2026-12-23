@@ -316,14 +316,16 @@ class TestZeroValues(unittest.TestCase):
                     self.assertTrue((corner == colour).all())
 
     def test_black_block_single_resolution(self) -> None:
-        # Legacy: 1 after the tissue, normalized and masked checks, 0 otherwise. The transform is never applied here.
+        # Legacy: 1 after the tissue, normalized and masked checks, 0 otherwise, and the transform was never applied.
         source = cases()["black block tissue"][0]
         transform = get_augmentor(split="val", patch_size=32)
+        replaced = source.copy()
+        replaced[:8, :8] = 230
         for name, settings in BLOCK_SETTINGS.items():
-            for value in (None, transform):
+            for value, expected in ((None, source), (transform, replaced)):
                 with self.subTest(check=name, transform=value is not None):
                     result = dataset(Single_WSI_Dataset, source.copy(), 32, transform=value, **settings)[0]
-                    np.testing.assert_array_equal(result["target"]["img_array"], source)
+                    np.testing.assert_array_equal(result["target"]["img_array"], expected)
 
     def test_black_block_multiresolution(self) -> None:
         # Legacy: 1 after the tissue, normalized and masked checks, so the transform did not replace it.
@@ -332,12 +334,10 @@ class TestZeroValues(unittest.TestCase):
         for tile in replaced.values():
             tile[:8, :8] = 230
         both = get_augmentor(split="val", patch_size=32, additional_targets={"context": "image"})
-        target_only = get_augmentor(split="val", patch_size=32)  # the context is not transformed
         for name in BLOCK_SETTINGS:
             for label, transform, expected in (
                 ("none", None, kept),
                 ("both", both, replaced),
-                ("target only", target_only, {**replaced, "context": kept["context"]}),
             ):
                 results = black_block_multires(Single_WSI_Dataset, name, transform)
                 for key, result in results.items():

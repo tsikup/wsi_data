@@ -38,6 +38,24 @@ The package declares the following immutable Git revisions directly in `pyprojec
 - **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader were removed in the rewrite.
 - **he_preprocessing v2**: Tissue filtering and `normalized` or `masked` blur need tiles of at least 21x21 pixels. `filters2apply` must contain all 15 settings of `he_preprocessing.pipeline.config.FilterConfig`, even for disabled filters; `stain_normalizer` and `stain_norm_reference` are optional, and unknown keys are rejected. Stain normalization needs a fitted he_preprocessing v2 normalizer, its `.npz` file, or reference CSVs in `stain_norm_reference`; old `.pickle` files are rejected. `stain_norm_mask` has the same 21x21 limit.
 
+## Transforms in `Single_WSI_Dataset`
+
+An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare
+the others, otherwise the dataset raises `ValueError`:
+
+```python
+transform = get_augmentor(
+    patch_size=512,
+    additional_targets={"context": "image", "context_mask": "mask"},  # context_mask only with segmentation=True
+)
+```
+
+Other transforms, such as torchvision ones, are accepted only for one resolution without masks.
+
+The dataset checks that every input is declared, not what each transform does with it. The flips, rotations, resizing,
+affine and elastic transforms of albumentations also move masks. `SelectiveChannelTransform`, or a custom transform
+written only for images, does not, so do not move pixels with those.
+
 ## S01 verification
 
 `requirements-verification.txt` pins the macOS ARM64 CPython 3.11 verification environment, including the optional native OpenSlide wheel. It is not a cross-platform lock or a requirement for normal installation. See `S01-verification.md` for the commands, results, and legacy blockers.
