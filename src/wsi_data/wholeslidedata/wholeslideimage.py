@@ -14,8 +14,6 @@ from wholeslidedata.image.wholeslideimage import WholeSlideImage
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
 
-import he_preprocessing.utils.image as ut_image
-
 
 class MultiResWholeSlideImage(WholeSlideImage):
     def __init__(
@@ -71,14 +69,6 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
     def create_mask_sampler(self):
         self.mask_sampler = SegmentationPatchLabelSampler()
-
-    def get_tissue_mask(self, spacing=32, return_contours=True):
-        downsample = self.get_downsampling_from_spacing(spacing)
-        return ut_image.get_slide_tissue_mask(
-            slide_path=self.path,
-            downsample=downsample,
-            return_contours=return_contours,
-        )
 
     def get_thumbnail(self, spacing=8):
         spacing = self.get_real_spacing(spacing)

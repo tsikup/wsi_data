@@ -16,3 +16,13 @@
 # entry each. An entry fails its case once the difference no longer occurs.
 # Add entries only after explicit owner approval.
 schema_version = 1
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output"
+expected = "{'tissue_mask': {'call': {'exception': None, 'result': ndarray |u1 (16, 16) sha256:a1919a0f3720440352ab481fe06b35412051c88c64fec53ad2deacd8a462d5c2, 'status': 'ok'}, 'mock_calls': [{'args': [], 'kwargs': {'downsample': '8.0', 'return_contours': 'True', 'slide_path': 'slide_mr.synthetic'}}]}}"
+actual = "{}"
+reason = "MultiResWholeSlideImage.get_tissue_mask was removed: he_preprocessing v2 has no slide-level tissue mask function."
+step = "S10a"
+approved = 2026-12-23
