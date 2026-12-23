@@ -14,6 +14,8 @@ from wholeslidedata.image.wholeslideimage import WholeSlideImage
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
 
+from .tile import plan_tile_at_level
+
 
 class MultiResWholeSlideImage(WholeSlideImage):
     def __init__(
@@ -145,6 +147,42 @@ class MultiResWholeSlideImage(WholeSlideImage):
             return self._spacings[level], rescale
         return self._spacings[level_rescaling]
 
+    def _read_tile(
+        self, x, y, width, height, spacing, level, rescale, center, relative, with_mask
+    ):
+        """Read one tile, and its mask, at ``spacing``; returns ``(patch, mask or None)``."""
+        plan = plan_tile_at_level(
+            x,
+            y,
+            width,
+            height,
+            spacing,
+            level,
+            rescale,
+            spacings=self._spacings,
+            downsamplings=self._downsamplings,
+            center=center,
+            relative=relative,
+        )
+        size = (plan.read_width, plan.read_height)
+        patch = self.get_patch(
+            x, y, *size, spacing=plan.native_spacing, center=center, relative=relative
+        )
+        mask = None
+        if with_mask:
+            assert center, "Mask sampling only works with center=True"
+            mask = self.mask_sampler.sample(
+                self.annotation,
+                (x, y),
+                size=size,
+                ratio=plan.native_spacing / self._spacings[0],
+            )
+        if rescale:
+            patch = cv2.resize(patch, (width, height))
+            if with_mask:
+                mask = cv2.resize(mask, (width, height))
+        return patch, mask
+
     def get_data(
         self,
         x: int,
@@ -183,109 +221,21 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
         assert isinstance(spacing, dict), "Spacings must be a dictionary"
 
-        _original_spacing = spacing.copy()
-        _spacings = spacing.copy()
-        _rescale = dict()
-
         data = dict()
         mask = dict()
-
-        for key, value in _spacings.items():
-            _spacings[key], _rescale[key] = self.get_real_spacing(
-                value, return_rescaling=True
-            )
-
-        for key, spacing in _spacings.items():
+        # Check every spacing, including unread details, before reading any tile.
+        levels = {
+            key: self.get_level_from_spacing(value, return_rescaling=True)
+            for key, value in spacing.items()
+        }
+        for key, value in spacing.items():
             if key == "details":
                 continue
-
-            if _rescale[key]:
-                _scaling_factor = _original_spacing[key] / spacing
-                assert _scaling_factor > 1, "Scaling factor must be > 1"
-
-                _width = int(width * _scaling_factor)
-                _height = int(height * _scaling_factor)
-            else:
-                _width = width
-                _height = height
-
-            _patch = self.get_patch(
-                x,
-                y,
-                _width,
-                _height,
-                spacing=spacing,
-                center=center,
-                relative=relative,
+            data[key], _mask = self._read_tile(
+                x, y, width, height, value, *levels[key], center, relative, with_mask
             )
-
-            if with_mask:
-                assert center, "Mask sampling only works with center=True"
-                _mask = self.mask_sampler.sample(
-                    self.annotation,
-                    (x, y),
-                    size=(_width, _height),
-                    ratio=spacing
-                    / self.spacings[
-                        0
-                    ],  # Test if this is correct by manual annotating a region in qupath
-                )
-
-            if _rescale[key]:
-                _patch = cv2.resize(_patch, (width, height))
-                if with_mask:
-                    _mask = cv2.resize(_mask, (width, height))
-
-            data[key] = _patch
             if with_mask:
                 mask[key] = _mask
-
-        # # Details
-        # x_details = None
-        # if "details" in _spacings and not _rescale["details"]:
-        #     x_details = []
-        #
-        #     (
-        #         num_details_patches,
-        #         total_i,
-        #         total_j,
-        #         downsampling_target,
-        #         downsampling_details,
-        #     ) = self.get_num_details(width, height, _spacings)
-        #
-        #     if center:
-        #         # Get top left coords of target resolution
-        #         downsampling = int(
-        #             self.get_downsampling_from_spacing(_spacings["target"])
-        #         )
-        #         x, y = x - downsampling * (width // 2), y - downsampling * (height // 2)
-        #
-        #     for idx in range(num_details_patches):
-        #         i = int(idx // total_i)
-        #         j = int(idx % total_j)
-        #
-        #         rel_coord_x = j * width * downsampling_target
-        #         rel_coord_y = i * height * downsampling_target
-        #
-        #         coord_x = x + rel_coord_x
-        #         coord_y = y + rel_coord_y
-        #         x_details.append(
-        #             self.get_patch(
-        #                 coord_x,
-        #                 coord_y,
-        #                 width,
-        #                 height,
-        #                 spacing=_spacings["details"],
-        #                 center=False,
-        #                 relative=relative,
-        #             )
-        #         )
-        #
-        #     data["details"] = x_details
-        # elif "details" in _spacings:
-        #     raise NotImplementedError(
-        #         "Details extraction with rescaling not implemented yet"
-        #     )
 
         if with_mask:
             return data, mask
@@ -330,67 +280,17 @@ class MyWholeSlideImage(MultiResWholeSlideImage):
 
         assert isinstance(_spacing, float) or isinstance(_spacing, int)
 
-        _original_spacing = _spacing
-
-        _spacing, _rescale = self.get_real_spacing(_spacing, return_rescaling=True)
-
-        if _rescale:
-            _scaling_factor = _original_spacing / _spacing
-            assert _scaling_factor > 1, "Scaling factor must be > 1"
-
-            _width = int(width * _scaling_factor)
-            _height = int(height * _scaling_factor)
-        else:
-            _width = width
-            _height = height
-
-        _patch = self.get_patch(
+        _patch, _mask = self._read_tile(
             x,
             y,
-            _width,
-            _height,
-            spacing=_spacing,
-            center=center,
-            relative=relative,
+            width,
+            height,
+            _spacing,
+            *self.get_level_from_spacing(_spacing, return_rescaling=True),
+            center,
+            relative,
+            with_mask,
         )
-
-        if with_mask:
-            assert center, "Mask sampling only works with center=True"
-            _mask = self.mask_sampler.sample(
-                self.annotation,
-                (x, y),
-                size=(_width, _height),
-                ratio=_spacing
-                / self.spacings[
-                    0
-                ],  # Test if this is correct by manual annotating a region in qupath
-            )
-
-        if _rescale:
-            _patch = cv2.resize(_patch, (width, height))
-            if with_mask:
-                _mask = cv2.resize(_mask, (width, height))
-
         if with_mask:
             return _patch, _mask
         return _patch
-
-
-if __name__ == "__main__":
-    wsi = MultiResWholeSlideImage(
-        "/Volumes/MyPassport/PhD/Cohorts/TCGA/SlidesPerPatient/TCGA-A8-A07C/TCGA-A8-A07C-01Z-00-DX1.1F069BCA-D2B3-49CF-81FD-9EBA49A3439F.svs"
-    )
-
-    data = wsi.get_data(
-        29000, 17000, 512, 512, {"target": 0.5, "context": 2.0, "10x": 1.0}
-    )
-    print(data["target"].shape)
-    print(data["context"].shape)
-    print(data["10x"].shape)
-
-    wsi = MyWholeSlideImage(
-        "/Volumes/MyPassport/PhD/Cohorts/TCGA/SlidesPerPatient/TCGA-A8-A07C/TCGA-A8-A07C-01Z-00-DX1.1F069BCA-D2B3-49CF-81FD-9EBA49A3439F.svs"
-    )
-
-    data = wsi.get_data(29000, 17000, 512, 512, 0.5)
-    print(data.shape)

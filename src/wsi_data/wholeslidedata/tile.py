@@ -55,12 +55,10 @@ def plan_tile(
       rather than exact physical fractional coverage.
     """
     level = min(range(len(spacings)), key=lambda idx: abs(spacings[idx] - spacing))
-    read_width = width
-    read_height = height
-    if abs(spacings[level] - spacing) > spacing * 0.3:
+    rescale = abs(spacings[level] - spacing) > spacing * 0.3
+    if rescale:
         if spacings[level] > spacing:
             level = max(0, level - 1)
-        native_spacing = float(spacings[level])
         # Legacy wording says "0.3%", though the threshold multiplier is actually 30% (0.3).
         warnings.warn(
             f"spacing {spacing} outside margin (0.3%) for {list(spacings)}, "
@@ -68,13 +66,46 @@ def plan_tile(
             UserWarning,
             stacklevel=2,
         )
-        factor = spacing / native_spacing
-        if not (factor > 1):
+        if not (spacing / float(spacings[level]) > 1):
             raise AssertionError("Scaling factor must be > 1")
+    return plan_tile_at_level(
+        x,
+        y,
+        width,
+        height,
+        spacing,
+        level,
+        rescale,
+        spacings=spacings,
+        downsamplings=downsamplings,
+        center=center,
+        relative=relative,
+    )
+
+
+def plan_tile_at_level(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    spacing: float,
+    level: int,
+    rescale: bool,
+    *,
+    spacings: Sequence[float],
+    downsamplings: Sequence[float],
+    center: bool = True,
+    relative: bool = False,
+) -> TilePlan:
+    """Plan a tile read as in :func:`plan_tile`, for a level that is already chosen."""
+    native_spacing = float(spacings[level])
+    read_width = width
+    read_height = height
+    if rescale:
+        factor = spacing / native_spacing
+        assert factor > 1, "Scaling factor must be > 1"
         read_width = int(width * factor)
         read_height = int(height * factor)
-    else:
-        native_spacing = float(spacings[level])
 
     downsample = int(downsamplings[level])
     x0 = x * downsample if relative else x
