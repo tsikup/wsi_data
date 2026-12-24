@@ -73,6 +73,31 @@ Texts to look for or leave out, such as `mask` for slides and `tif` for annotati
 Older versions compared the whole path, so slides in a folder such as `masks/` were left out without a warning. They are
 now found; check the number of slides if you have such folders.
 
+## Tissue mask with a CNN
+
+`CNNTissueSegmentor` finds tissue in a small image of a whole slide with a trained U-Net. You provide the weights file;
+nothing is downloaded, and no mask is made unless you ask for one. The network has mostly been used at 8 µm per pixel.
+This example makes masks at 4 and 8 µm per pixel, to compare them:
+
+```python
+import cv2
+from wsi_data.tissue_segmentation import CNNTissueSegmentor
+from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage
+
+segmentor = CNNTissueSegmentor("tissue_segmentation.pth")  # once, for all slides
+slide = MultiResWholeSlideImage("slide.svs")
+for spacing in (4, 8):
+    image, real_spacing, _ = slide.get_thumbnail(spacing)  # a nearby level, often finer; it can warn
+    size = [round(length * real_spacing / spacing) for length in image.shape[1::-1]]
+    image = cv2.resize(image, size, interpolation=cv2.INTER_CUBIC)
+    mask = segmentor.predict(image)  # uint8, 1 for tissue
+    cv2.imwrite(f"image_{spacing}.png", image[..., ::-1])
+    cv2.imwrite(f"mask_{spacing}.png", mask * 255)
+```
+
+Pieces of tissue under `min_object_size` (2500 pixels, 0.16 mm² at 8 µm) are left out. This limit is in pixels, so it
+covers a quarter of that area at 4 µm.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

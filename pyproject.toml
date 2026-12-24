@@ -42,6 +42,7 @@ packages = [
     "wsi_data.wholeslidedata",
     "wsi_data.datasets",
     "wsi_data.samplers",
+    "wsi_data.tissue_segmentation",
 ]
 
 [tool.pytest.ini_options]
