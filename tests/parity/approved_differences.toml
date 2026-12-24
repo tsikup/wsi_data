@@ -896,3 +896,43 @@ actual = "length 1, unmatched []"
 reason = "load_ram was removed, so the ported call passes only the path."
 step = "S19"
 approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.default_lifecycle.result.channels_last"
+expected = "False"
+actual = "None"
+reason = "channels_last had no effect and was removed; the ported case records None for it."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.exception"
+expected = "{'message': \"Can't synchronously read data (identifier is not of specified type)\", 'type': 'builtins.OSError'}"
+actual = "None"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.result"
+expected = "None"
+actual = "{'x_context': ndarray |u1 (16, 16, 3) sha256:add7b724f006f65e2cf601eb9aca2adb857892dc4cbc89d68e6b880b3ff6d196, 'x_target': ndarray |u1 (16, 16, 3) sha256:e9bdcd61b40ac1c5a8b95d5628bfc04131025f447719060a84d6b1d6bb2250d0}"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24

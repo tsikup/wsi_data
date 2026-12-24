@@ -1,4 +1,4 @@
-"""The C-H5-01, C-H5-02, C-H5-04 and C-H5-05 case bodies, ported from the frozen B5 capture script.
+"""The C-H5-01, C-H5-02, C-H5-03, C-H5-04 and C-H5-05 case bodies, ported from the frozen B5 capture script.
 
 The HDF5 files are synthetic; the dataset code under test is real. The bodies follow the
 frozen ones so that the results stay comparable. Differences are marked "Ported:".
@@ -16,7 +16,30 @@ import numpy as np
 import torch
 
 from parity.cases_tiles import observe
-from parity.cases_wsd import make_image_and_mask, normalize_temp_paths, qualname, snap
+from parity.cases_wsd import derive_seed, make_image_and_mask, normalize_temp_paths, qualname, snap
+
+
+def _write_synthetic_h5(
+    path: str | Path, *, n_samples: int = 4, height: int = 16, width: int = 16, feature_dim: int = 8, seed: int = 0
+) -> Path:
+    """Write a small deterministic synthetic HDF5 dataset matching legacy schema."""
+    if min(n_samples, height, width, feature_dim) <= 0:
+        raise ValueError("n_samples, height, width, and feature_dim must be positive")
+    out_path = Path(path)
+    rng = np.random.default_rng(int(seed))
+    x_target = np.empty((n_samples, height, width, 3), dtype=np.uint8)
+    x_context = np.empty((n_samples, height, width, 3), dtype=np.uint8)
+    for idx in range(n_samples):
+        x_target[idx], _ = make_image_and_mask(height, width, derive_seed(seed, "target", idx))
+        x_context[idx], _ = make_image_and_mask(height, width, derive_seed(seed, "context", idx))
+    features_target = rng.standard_normal((n_samples, feature_dim)).astype(np.float32)
+    labels = rng.integers(0, 3, size=(n_samples,), dtype=np.int64)
+    with h5py.File(out_path, "x") as handle:
+        handle.create_dataset("x_target", data=x_target, dtype=np.uint8)
+        handle.create_dataset("x_context", data=x_context, dtype=np.uint8)
+        handle.create_dataset("features_target", data=features_target, dtype=np.float32)
+        handle.create_dataset("labels", data=labels, dtype=np.int64)
+    return out_path
 
 
 def _write_dataset_hdf5_fixtures(root: Path) -> tuple[str, str]:
@@ -65,6 +88,114 @@ def _project_dataset_hdf5_state(ds: Any) -> dict[str, Any]:
         "merge_labels": ds.merge_labels,
         "h5_path": ds.h5_path,
     }
+
+
+def c_h5_03() -> dict[str, Any]:
+    """C-H5-03: Single_H5_Image_Dataset lifecycle, transforms, and failure paths.
+
+    Ported: channels_last is not passed, because the option is gone.
+    """
+    from wsi_data.datasets.h5_datasets import Single_H5_Image_Dataset
+
+    out: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="b5_h5_03_") as tmpdir:
+        root = Path(tmpdir)
+        h5_path = _write_synthetic_h5(
+            root / "tiles.h5", n_samples=3, height=16, width=16, feature_dim=6, seed=0
+        )
+
+        def _default_lifecycle() -> dict[str, Any]:
+            ds = Single_H5_Image_Dataset(h5_file=str(h5_path))
+            try:
+                before_open = ds.h5_dataset is None
+                item0 = ds[0]
+                item1 = ds.get_item(1)
+                after_access = {"is_not_none": ds.h5_dataset is not None, "is_open": bool(ds.h5_dataset)}
+                return {
+                    "len": len(ds),
+                    "image_keys": list(ds.image_keys),
+                    "data_cols": list(ds.data_cols),
+                    "image_shape": ds.image_shape,
+                    "channels_last": getattr(ds, "channels_last", None),  # Ported: the attribute was removed
+                    "handle_none_before": before_open,
+                    "handle_after_access": after_access,
+                    "item0": item0,
+                    "item1": item1,
+                }
+            finally:
+                ds.close()
+
+        def _open_close_reopen() -> dict[str, Any]:
+            ds = Single_H5_Image_Dataset(h5_file=str(h5_path))
+            try:
+                ds.open_hdf5()
+                after_open = {"is_not_none": ds.h5_dataset is not None, "is_open": bool(ds.h5_dataset)}
+                first_read = ds[0]
+                ds.close()
+                after_close = {"is_not_none": ds.h5_dataset is not None, "is_open": bool(ds.h5_dataset)}
+                read_after_close = observe(ds.__getitem__, 0)
+                ds.open_hdf5()
+                after_reopen = {"is_not_none": ds.h5_dataset is not None, "is_open": bool(ds.h5_dataset)}
+                read_after_reopen = ds[0]
+                return {
+                    "after_open": after_open,
+                    "first_read": first_read,
+                    "after_close": after_close,
+                    "read_after_close": read_after_close,
+                    "after_reopen": after_reopen,
+                    "read_after_reopen": read_after_reopen,
+                }
+            finally:
+                ds.close()
+
+        def _with_transform() -> dict[str, Any]:
+            tf = A.Compose(
+                [A.HorizontalFlip(p=1.0)],
+                additional_targets={"x_target": "image", "x_context": "image"},
+            )
+            ds = Single_H5_Image_Dataset(
+                h5_file=str(h5_path),
+                data_cols=["x_target", "x_context", "labels"],
+                transform=tf,
+            )
+            try:
+                return {
+                    "len": len(ds),
+                    "image_keys": list(ds.image_keys),
+                    "data_cols": list(ds.data_cols),
+                    "item0": ds[0],
+                    "item2": ds.get_item(2),
+                }
+            finally:
+                ds.close()
+
+        def _close_unopened() -> dict[str, Any]:
+            ds = Single_H5_Image_Dataset(h5_file=str(h5_path))
+            ret = ds.close()
+            return {"close_return": ret, "handle_is_none": ds.h5_dataset is None}
+
+        def _oob_access() -> Any:
+            ds = Single_H5_Image_Dataset(h5_file=str(h5_path))
+            try:
+                return ds[99]
+            finally:
+                ds.close()
+
+        out["default_lifecycle"] = observe(_default_lifecycle)
+        out["open_close_reopen"] = observe(_open_close_reopen)
+        out["with_transform"] = observe(_with_transform)
+        out["close_unopened"] = observe(_close_unopened)
+        out["err_missing_path"] = observe(
+            lambda: Single_H5_Image_Dataset(h5_file=str(root / "missing.h5"))
+        )
+        out["err_bad_data_col"] = observe(
+            lambda: Single_H5_Image_Dataset(h5_file=str(h5_path), data_cols=["no_such_key"])
+        )
+        out["err_no_matching_regex"] = observe(
+            lambda: Single_H5_Image_Dataset(h5_file=str(h5_path), image_regex="^z_")
+        )
+        out["err_oob_index"] = observe(_oob_access)
+    return out
 
 
 def c_h5_04() -> dict[str, Any]:

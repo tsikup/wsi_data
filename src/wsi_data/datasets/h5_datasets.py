@@ -2,6 +2,7 @@ import glob
 import os
 import re
 import warnings
+import weakref
 from pathlib import Path
 from typing import Dict, Union, List
 
@@ -303,7 +304,36 @@ class FeatureDatasetHDF5(Dataset):
         return None
 
 
-class Single_H5_Image_Dataset(Dataset):
+class _OpenH5File:
+    """Opens an HDF5 file at the first read, once per process, and again after it was closed."""
+
+    h5_dataset = None
+    _opened_by = None
+    _opened = weakref.WeakSet()  # every dataset that opened a file
+
+    def _open(self, path):
+        # A forked process inherits open files. While one is open, HDF5 reuses it for the same path
+        # and shares it with the parent, also if another dataset opened it, so close them all first.
+        for dataset in list(self._opened):
+            if dataset.h5_dataset and dataset._opened_by != os.getpid():
+                dataset.h5_dataset.close()
+        self.h5_dataset = h5py.File(path, "r")
+        self._opened_by = os.getpid()
+        self._opened.add(self)
+
+    def _ensure_open(self):
+        if not self.h5_dataset or self._opened_by != os.getpid():
+            self.open_hdf5()
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        for name in ("h5_dataset", "data", "images", "labels"):  # h5py objects cannot be copied
+            if name in state:
+                state[name] = None
+        return state
+
+
+class Single_H5_Image_Dataset(_OpenH5File, Dataset):
     """
     A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
     """
@@ -314,13 +344,14 @@ class Single_H5_Image_Dataset(Dataset):
         image_regex: str = "^x_",
         data_cols: List = None,
         transform: Union[A.Compose, None] = None,
-        channels_last: bool = False,
     ):
         """
         :param h5_file: hdf5 filename
         :param image_regex: regex to match image columns
-        :param transform: albumentations image transform pipeline
-        :param channels_last: return tensor with channels at last index
+        :param data_cols: names of the columns to return; all images by default
+        :param transform: albumentations Compose, applied to all returned images together.
+            It must declare each of them, for example
+            additional_targets={"x_target": "image", "x_context": "image"}.
         """
         if isinstance(h5_file, str):
             assert os.path.exists(h5_file)
@@ -328,9 +359,6 @@ class Single_H5_Image_Dataset(Dataset):
         self.h5_file = h5_file
         self.h5_dataset = None
         self.data = None
-
-        # Return tensor with channels at last index
-        self.channels_last = channels_last
 
         self.image_keys = None
 
@@ -342,15 +370,43 @@ class Single_H5_Image_Dataset(Dataset):
             if data_cols is None:
                 self.data_cols = self.image_keys
             else:
-                self.data_cols = data_cols
+                self.data_cols = list(data_cols)
+            # Albumentations transformation pipeline for the image (normalizing, etc.)
+            self.transform = transform
             self.dataset_size = f[self.data_cols[0]].shape[0]
             self.image_shape = f[self.data_cols[0]].shape[1:]
 
-        # Albumentations transformation pipeline for the image (normalizing, etc.)
-        self.transform = transform
+    @property
+    def transform(self):
+        return self._transform
+
+    @transform.setter
+    def transform(self, transform):
+        self._check_transform(transform)
+        self._transform = transform
+
+    def _transformed_keys(self):
+        return [key for key in self.image_keys if key in self.data_cols]
+
+    def _check_transform(self, transform):
+        """Raise if some returned images would not go through the transform."""
+        if transform is None:
+            return
+        if not isinstance(transform, A.Compose):
+            raise ValueError("The transform must be an albumentations.Compose.")
+        images = self._transformed_keys()
+        if not images:
+            raise ValueError(f"There is no image to transform in data_cols={self.data_cols}.")
+        declared = {"image": "image", **(transform.additional_targets or {})}
+        missing = [key for key in images if declared.get(key) != "image"]
+        if missing:
+            raise ValueError(
+                "The transform would skip some images. Create it with "
+                f"additional_targets={dict.fromkeys(images, 'image')}; missing: {missing}."
+            )
 
     def open_hdf5(self):
-        self.h5_dataset = h5py.File(self.h5_file, "r")
+        self._open(self.h5_file)
         self.data = dict()
         for res in self.data_cols:
             self.data[res] = self.h5_dataset[res]
@@ -363,24 +419,15 @@ class Single_H5_Image_Dataset(Dataset):
         return self.__getitem__(i)
 
     def __getitem__(self, i):
-        if not hasattr(self, "h5_dataset") or self.h5_dataset is None:
-            self.open_hdf5()
+        self._ensure_open()
 
-        _image_keys = []
-        data = dict()
-        for res in self.data_cols:
-            _data = self.data[res][i]
-            # if self.channels_last:
-            #     _data = _data.permute(1, 2, 0)
-            data[res] = _data
+        data = {res: self.data[res][i] for res in self.data_cols}
 
         if self.transform is not None:
-            kwargs = {"image": data[self.image_keys[0]]}
-            for res in self.image_keys:
-                kwargs[res] = data[res]
-            transformed = self.transform(**kwargs)
-            transformed = dict(transformed)
-            for res in self.image_keys:
+            images = {res: data[res] for res in self._transformed_keys()}
+            # albumentations always needs an "image"
+            transformed = self.transform(**{"image": next(iter(images.values())), **images})
+            for res in images:
                 data[res] = transformed[res]
 
         return data
@@ -389,7 +436,7 @@ class Single_H5_Image_Dataset(Dataset):
         return self.dataset_size
 
 
-class DatasetHDF5(Dataset):
+class DatasetHDF5(_OpenH5File, Dataset):
     """
     A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
     """
@@ -452,7 +499,7 @@ class DatasetHDF5(Dataset):
         self.mask_transform = mask_transform
 
     def open_hdf5(self):
-        self.h5_dataset = h5py.File(self.h5_path, "r")
+        self._open(self.h5_path)
         if self.multiresolution:
             self.images = dict()
             for key in self.data_cols:
@@ -632,8 +679,7 @@ class DatasetHDF5(Dataset):
         return mask.permute(1, 2, 0) if mask.shape[0] < mask.shape[-1] else mask
 
     def __getitem__(self, i):
-        if not hasattr(self, "h5_dataset") or self.h5_dataset is None:
-            self.open_hdf5()
+        self._ensure_open()
 
         if self.multiresolution:
             image = dict()

@@ -50,6 +50,19 @@ Slides are sorted by file name. If you saved train/test splits as index numbers,
 
 The same holds for `labels_group`, without `base_label`. Text, empty or linked labels always raise `ValueError`. Older versions returned -100 for a missing label. If no slide in a batch has a label, the collate functions return `None`; if only some do, they raise `ValueError`.
 
+## Transforms and open files in `Single_H5_Image_Dataset`
+
+A transform must be an `albumentations.Compose` that declares every image in `data_cols`, also when there is only one;
+otherwise the dataset raises `ValueError`. Older versions returned the undeclared images untransformed.
+
+```python
+transform = A.Compose([A.HorizontalFlip()], additional_targets={"x_target": "image", "x_context": "image"})
+```
+
+`channels_last`, which had no effect, was removed. Reading after `close()` opens the file again. This dataset and
+`DatasetHDF5` can be used in `DataLoader` workers after an item was read; every worker opens the file for
+itself. A worker started with `fork` still shares the file if your own code keeps it open with `h5py.File`.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

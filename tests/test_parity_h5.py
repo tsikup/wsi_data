@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from parity.cases_h5 import c_h5_01, c_h5_02, c_h5_04, c_h5_05
+from parity.cases_h5 import c_h5_01, c_h5_02, c_h5_03, c_h5_04, c_h5_05
 from parity.compare import compare_case
 from parity.references import load_references
 from parity.runner import check_case
@@ -18,6 +18,9 @@ class TestFeatureDatasetParity(unittest.TestCase):
 
 
 class TestImageDatasetParity(unittest.TestCase):
+    def test_single_file(self) -> None:
+        check_case(self, "C-H5-03", c_h5_03)
+
     def test_base_dataset(self) -> None:
         check_case(self, "C-H5-04", c_h5_04, ("single_res_cls.result.label_dist_fig",))
 
