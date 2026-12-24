@@ -63,6 +63,16 @@ transform = A.Compose([A.HorizontalFlip()], additional_targets={"x_target": "ima
 `DatasetHDF5` can be used in `DataLoader` workers after an item was read; every worker opens the file for
 itself. A worker started with `fork` still shares the file if your own code keeps it open with `h5py.File`.
 
+## Finding slides and annotations
+
+`create_batch_sampler`, `get_files` and `whole_slide_files_from_folder_factory` return files in a fixed order: by
+extension, then in natural order (`2` before `10`, capitals before small letters; with `recursive=True`, by full path). Older versions changed the order from run to run, even
+with a fixed `seed`.
+
+Texts to look for or leave out, such as `mask` for slides and `tif` for annotations, are compared with the file name only.
+Older versions compared the whole path, so slides in a folder such as `masks/` were left out without a warning. They are
+now found; check the number of slides if you have such folders.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

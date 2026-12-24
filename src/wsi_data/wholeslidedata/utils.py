@@ -2,10 +2,11 @@ from pathlib import Path
 from typing import Dict, List, Union
 
 import numpy as np
-from natsort import os_sorted
+from natsort import natsorted
 from PIL import Image, ImageDraw
 from sourcelib.associations import associate_files
 from sourcelib.collect import NoSourceFilesInFolderError
+from sourcelib.file import File
 from wholeslidedata.annotation.parser import AnnotationParser
 from wholeslidedata.annotation.types import Annotation
 from wholeslidedata.data.dataset import WholeSlideDataSet
@@ -35,6 +36,18 @@ from .samplers import (
 )
 
 
+FILE_TYPES = {
+    "mrwsi": MultiResWholeSlideImageFile,
+    "wsi": MyWholeSlideImageFile,
+    "wsa": WholeSlideAnnotationFile,
+}
+
+
+def _check_slide_type(file_type):
+    if file_type not in ("mrwsi", "wsi"):
+        raise ValueError(f"file_type must be 'mrwsi' or 'wsi', got {file_type!r}")
+
+
 def create_batch_sampler(
     slides_dir: Union[str, Path] = None,
     annotations_dir: Union[str, Path] = None,
@@ -42,7 +55,7 @@ def create_batch_sampler(
     annotation_files: List[Union[str, Path]] = None,
     slide_extension=".ndpi",
     ann_extension=".geojson",
-    file_type: Union[str, type] = "mrwsi",
+    file_type: str = "mrwsi",
     tile_size: int = 512,
     tissue_percentage: float = 0.5,
     stride_overlap_percentage: float = 0.0,
@@ -55,6 +68,8 @@ def create_batch_sampler(
     random_annotations: bool = False,
     seed=123,
 ):
+    _check_slide_type(file_type)
+
     if labels is None:
         labels = dict(tissue=0, tumor=1)
 
@@ -183,13 +198,13 @@ def factory_sources_from_paths(
     excludes: List[str],
     **kwargs,
 ):
+    """Files in the order of paths; filters and excludes are texts to look for in the file name."""
     files = []
-    paths = set(paths)
-    for path in paths:
-        path = str(path)
-        if any([exclude in path for exclude in excludes]):
+    for path in dict.fromkeys(map(str, paths)):
+        name = Path(path).name
+        if any([exclude in name for exclude in excludes]):
             continue
-        if filters and not any([filter in path for filter in filters]):
+        if filters and not any([filter in name for filter in filters]):
             continue
         files.append(cls(mode=mode, path=path, **kwargs))
     return files
@@ -204,18 +219,22 @@ def whole_slide_files_from_folder_factory(
     recursive=False,
     **kwargs,
 ):
-    if file_type == "mrwsi":
-        class_type = MultiResWholeSlideImageFile
-    elif file_type == "wsi":
-        class_type = MyWholeSlideImageFile
-    elif file_type == "wsa":
-        class_type = WholeSlideAnnotationFile
+    """
+    Files of a folder, by extension in the order of the class's EXTENSIONS, then in natural order (2 before 10).
+
+    :param file_type: "mrwsi", "wsi", "wsa" or a file class
+    :param filters: keep files with any of these texts in the file name; all if empty
+    :param excludes: leave out files with any of these texts in the file name
+    """
+    class_type = FILE_TYPES.get(file_type) if isinstance(file_type, str) else file_type
+    if not (isinstance(class_type, type) and issubclass(class_type, File)):
+        raise ValueError(f"file_type must be one of {list(FILE_TYPES)} or a file class, got {file_type!r}")
     all_sources = []
     folder = Path(folder)
     for extension in class_type.EXTENSIONS.keys():
-        paths = os_sorted(
-            folder.rglob("*" + extension) if recursive else folder.glob("*" + extension)
-        )
+        paths = folder.rglob("*" + extension) if recursive else folder.glob("*" + extension)
+        # sorted() first, because natsorted() leaves equal names such as 2 and 02 in the given order
+        paths = natsorted(sorted(paths), key=str)
         sources = factory_sources_from_paths(
             class_type, mode, paths, filters, excludes, **kwargs
         )
@@ -357,6 +376,7 @@ def get_files(
     raw_annotation_files = None
 
     if slides_dir is not None:
+        _check_slide_type(file_type)
         image_files = whole_slide_files_from_folder_factory(
             slides_dir,
             file_type,

@@ -936,3 +936,83 @@ actual = "'ok'"
 reason = "Reading after close() opens the file again instead of failing."
 step = "S20"
 approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.invalid_type.exception.message"
+expected = "\"local variable 'class_type' referenced before assignment\""
+actual = "\"file_type must be one of ['mrwsi', 'wsi', 'wsa'] or a file class, got 'invalid'\""
+reason = "An unknown file_type raises ValueError; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.invalid_type.exception.type"
+expected = "'builtins.UnboundLocalError'"
+actual = "'builtins.ValueError'"
+reason = "An unknown file_type raises ValueError; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.exception"
+expected = "{'message': \"local variable 'class_type' referenced before assignment\", 'type': 'builtins.UnboundLocalError'}"
+actual = "None"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.result"
+expected = "None"
+actual = "[{'__type__': 'wsi_data.wholeslidedata.files.MultiResWholeSlideImageFile', 'mode': 'default', 'path': '<TMP>/slides/case_a.synthetic'}, {'__type__': 'wsi_data.wholeslidedata.files.MultiResWholeSlideImageFile', 'mode': 'default', 'path': '<TMP>/slides/case_b.synthetic'}]"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.exception"
+expected = "{'message': \"local variable 'class_type' referenced before assignment\", 'type': 'builtins.UnboundLocalError'}"
+actual = "None"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.result"
+expected = "None"
+actual = "[{'__type__': 'wholeslidedata.data.files.WholeSlideAnnotationFile', 'mode': 'default', 'path': '<TMP>/anns/case_a.geojson'}, {'__type__': 'wholeslidedata.data.files.WholeSlideAnnotationFile', 'mode': 'default', 'path': '<TMP>/anns/case_b.geojson'}]"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24

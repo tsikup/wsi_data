@@ -1,4 +1,4 @@
-"""Snapshot helpers and the C-WSD-01 and C-WSD-02 case bodies, ported from the frozen B5 capture scripts.
+"""Snapshot helpers and the C-WSD-01, C-WSD-02, C-WSD-05 and C-WSD-07 case bodies, ported from the frozen B5 capture scripts.
 
 Only slide input and output is replaced with synthetic data; the package code under test
 is real. The bodies follow the frozen ones so that the results stay comparable.
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import inspect
 import os
 import re
 import tempfile
@@ -139,6 +140,14 @@ def _proj_value(value: Any) -> Any:
             "__type__": qname,
             "path": _sanitize_text(str(value.path)),
             "mode": _sanitize_text(str(value.mode)),
+        }
+    # BatchShape
+    if qname.endswith(".BatchShape") or hasattr(value, "shape") and hasattr(value, "batch_size"):
+        raw_shape = getattr(value, "shape", None)
+        return {
+            "__type__": qname,
+            "batch_size": getattr(value, "batch_size", None),
+            "shape": _proj_value(raw_shape) if isinstance(raw_shape, (dict, list, tuple)) else _sanitize_text(str(raw_shape)),
         }
     # MultiResWholeSlideImage / MyWholeSlideImage
     if hasattr(value, "_spacings") and hasattr(value, "get_data"):
@@ -571,5 +580,171 @@ def c_wsd_05() -> dict[str, Any]:
                 ).sample(wsi_opened, syn_wsa, (32, 32))
             ),
         }
+
+    return results
+
+
+def c_wsd_07() -> dict[str, Any]:
+    """C-WSD-07: factory_sources_from_paths, whole_slide_files_from_folder_factory, get_files, create_batch_sampler."""
+    from wsi_data.wholeslidedata import utils as wsd_utils
+    from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
+    from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage
+
+    WholeSlideAnnotationFile = wsd_utils.WholeSlideAnnotationFile
+
+    results: dict[str, Any] = {}
+
+    with tempfile.TemporaryDirectory(prefix="b5_") as tmpdir:
+        root = Path(tmpdir)
+        slides_dir = root / "slides"
+        anns_dir = root / "anns"
+        empty_dir = root / "empty"
+        mismatch_anns_dir = root / "mismatch_anns"
+        for d in (slides_dir, anns_dir, empty_dir, mismatch_anns_dir):
+            d.mkdir(parents=True, exist_ok=True)
+
+        # Non-TIFF empty placeholders only (.synthetic and .geojson)
+        slide_a = slides_dir / "case_a.synthetic"
+        slide_b = slides_dir / "case_b.synthetic"
+        ann_a = anns_dir / "case_a.geojson"
+        ann_b = anns_dir / "case_b.geojson"
+        ann_other = mismatch_anns_dir / "other_c.geojson"
+        for p in (slide_a, slide_b, ann_a, ann_b, ann_other):
+            p.write_text("", encoding="utf-8")
+
+        def _fake_wsa_open(self: Any, labels: Any = None, *args: Any, **kwargs: Any) -> Any:
+            stem = Path(self.path).stem
+            anns = [_make_annotation(0, (0, 0, 16, 16), "tissue", 1)] if stem == "case_a" else [
+                _make_annotation(1, (0, 0, 16, 16), "tissue", 1),
+                _make_annotation(2, (16, 16, 32, 32), "tumor", 2),
+            ]
+            return _make_synthetic_wsa(anns, labels_filter=labels)
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(_patch_wsi_base())
+            stack.enter_context(patch.dict(MultiResWholeSlideImageFile.EXTENSIONS, {".synthetic": object}))
+            stack.enter_context(patch.dict(MyWholeSlideImageFile.EXTENSIONS, {".synthetic": object}))
+            stack.enter_context(patch.dict(WholeSlideAnnotationFile.EXTENSIONS, {".geojson": object}))
+            stack.enter_context(
+                patch.object(
+                    MultiResWholeSlideImageFile,
+                    "open",
+                    lambda self: MultiResWholeSlideImage(self.path, backend="synthetic"),
+                )
+            )
+            stack.enter_context(patch.object(WholeSlideAnnotationFile, "open", _fake_wsa_open))
+
+            # 1. factory_sources_from_paths
+            results["factory_sources_from_paths"] = {
+                "all": _capture(
+                    lambda: wsd_utils.factory_sources_from_paths(
+                        MultiResWholeSlideImageFile, "default", [slide_a, slide_b], [], []
+                    )
+                ),
+                "filtered": _capture(
+                    lambda: wsd_utils.factory_sources_from_paths(
+                        MultiResWholeSlideImageFile, "default", [slide_a, slide_b], ["case_a"], []
+                    )
+                ),
+                "excluded": _capture(
+                    lambda: wsd_utils.factory_sources_from_paths(
+                        MultiResWholeSlideImageFile, "default", [slide_a, slide_b], [], ["case_b"]
+                    )
+                ),
+            }
+
+            # 2. whole_slide_files_from_folder_factory
+            results["folder_factory"] = {
+                "mrwsi_str": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(slides_dir, "mrwsi")),
+                "mrwsi_cls": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(slides_dir, MultiResWholeSlideImageFile)),
+                "wsa_str": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(anns_dir, "wsa")),
+                "wsa_cls": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(anns_dir, WholeSlideAnnotationFile)),
+                "empty_dir": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(empty_dir, "mrwsi")),
+                "invalid_type": _capture(lambda: wsd_utils.whole_slide_files_from_folder_factory(slides_dir, "invalid")),
+            }
+
+            # 3. get_files (filter kwargs to actual signature parameters)
+            gf_params = set(inspect.signature(wsd_utils.get_files).parameters)
+
+            def _call_get_files(s_dir: Path, a_dir: Path) -> Any:
+                candidates = {
+                    "slides_dir": s_dir,
+                    "annotations_dir": a_dir,
+                    "slide_extension": ".synthetic",
+                    "ann_extension": ".geojson",
+                    "tile_size": 8,
+                }
+                kwargs = {k: v for k, v in candidates.items() if k in gf_params}
+                return wsd_utils.get_files(**kwargs)
+
+            results["get_files"] = {
+                "matched": _capture(lambda: _call_get_files(slides_dir, anns_dir)),
+                "empty_slides": _capture(lambda: _call_get_files(empty_dir, anns_dir)),
+                "mismatched": _capture(lambda: _call_get_files(slides_dir, mismatch_anns_dir)),
+            }
+
+            # 4. create_batch_sampler
+            orig_associate_files = wsd_utils.associate_files
+            observed_assoc: list[Any] = [None]
+
+            def _wrapped_associate_files(*args: Any, **kwargs: Any) -> Any:
+                assoc = orig_associate_files(*args, **kwargs)
+                observed_assoc[0] = assoc
+                return assoc
+
+            def _proj_associations(assoc: Any) -> dict[str, dict[str, list[Any]]] | None:
+                if assoc is None:
+                    return None
+                return {
+                    str(stem): {
+                        str(ident): [_proj_value(f) for f in files]
+                        for ident, files in by_ident.items()
+                    }
+                    for stem, by_ident in assoc.items()
+                }
+
+            def _proj_cbs(triple: Any, assoc: Any) -> dict[str, Any]:
+                bs, brs, bshape = triple
+                ds = getattr(bs, "_dataset", None)
+                return {
+                    "batch_sampler_type": qualname(bs),
+                    "batch_ref_sampler_type": qualname(brs),
+                    "batch_ref_sampler_len": _capture(lambda: len(brs)),
+                    "batch_shape": _proj_value(bshape),
+                    "dataset_type": qualname(ds) if ds is not None else None,
+                    "associations": _proj_associations(assoc),
+                }
+
+            def _run_cbs(**kwargs: Any) -> dict[str, Any]:
+                observed_assoc[0] = None
+                return _capture(
+                    lambda: wsd_utils.create_batch_sampler(**kwargs),
+                    project=lambda triple: _proj_cbs(triple, observed_assoc[0]),
+                )
+
+            with patch.object(wsd_utils, "associate_files", side_effect=_wrapped_associate_files):
+                results["create_batch_sampler"] = {
+                    "matched": _run_cbs(
+                        slides_dir=slides_dir,
+                        annotations_dir=anns_dir,
+                        slide_extension=".synthetic",
+                        ann_extension=".geojson",
+                        tile_size=8,
+                    ),
+                    "empty_slides": _run_cbs(
+                        slides_dir=empty_dir,
+                        annotations_dir=anns_dir,
+                        slide_extension=".synthetic",
+                        ann_extension=".geojson",
+                        tile_size=8,
+                    ),
+                    "mismatched": _run_cbs(
+                        slides_dir=slides_dir,
+                        annotations_dir=mismatch_anns_dir,
+                        slide_extension=".synthetic",
+                        ann_extension=".geojson",
+                        tile_size=8,
+                    ),
+                }
 
     return results
