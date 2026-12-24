@@ -1,4 +1,4 @@
-"""Snapshot helpers and the C-WSD-01, C-WSD-02, C-WSD-05 and C-WSD-07 case bodies, ported from the frozen B5 capture scripts.
+"""Snapshot helpers and the C-WSD-01, C-WSD-02, C-WSD-03, C-WSD-05 and C-WSD-07 case bodies, ported from the frozen B5 capture scripts.
 
 Only slide input and output is replaced with synthetic data; the package code under test
 is real. The bodies follow the frozen ones so that the results stay comparable.
@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import torch
+from PIL import Image
 from shapely import geometry
 
 _NUMERIC_KINDS = frozenset({"b", "i", "u", "f"})
@@ -67,6 +68,8 @@ def snap(value: Any) -> Any:
             "__type__": "torch.Tensor", "dtype": str(value.dtype), "shape": list(value.shape),
             "device": value.device.type, "requires_grad": bool(value.requires_grad), "data": snap(arr),
         }
+    if isinstance(value, Image.Image):
+        return {"__type__": "PIL.Image.Image", "mode": value.mode, "size": list(value.size), "data": np.array(value, copy=True)}
     if isinstance(value, os.PathLike):
         return {"__type__": qualname(value), "path": normalize_temp_paths(os.fsdecode(value))}
     if t is list:
@@ -106,11 +109,29 @@ def _sanitize_text(text: str) -> str:
     return _MOCK_ID_RE.sub("id='<ID>'", text)
 
 
+def _proj_annotation(ann: Any) -> dict[str, Any]:
+    label = getattr(ann, "label", None)
+    label_proj = (
+        {"name": getattr(label, "name", None), "value": getattr(label, "value", None)}
+        if label is not None
+        else None
+    )
+    coords = getattr(ann, "coordinates", None)
+    return {
+        "__type__": qualname(ann),
+        "index": getattr(ann, "index", None),
+        "label": label_proj,
+        "bounds": [float(v) for v in ann.bounds] if hasattr(ann, "bounds") else None,
+        "center": [float(v) for v in ann.center] if hasattr(ann, "center") else None,
+        "coordinates": np.asarray(coords, dtype=np.float64) if coords is not None else None,
+    }
+
+
 def _proj_value(value: Any) -> Any:
     """Explicitly project WSD/non-primitive objects into typed B3-encodable structures."""
     if value is None or type(value) in (bool, int, float, str, np.ndarray) or isinstance(value, np.generic):
         return snap(value)
-    if isinstance(value, torch.Tensor):
+    if isinstance(value, (torch.Tensor, Image.Image)):
         return snap(value)
     if type(value) is list:
         return [_proj_value(v) for v in value]
@@ -125,6 +146,9 @@ def _proj_value(value: Any) -> Any:
         }
 
     qname = qualname(value)
+    # Annotation-like objects (wholeslidedata Annotation / Polygon)
+    if hasattr(value, "coordinates") and hasattr(value, "label") and hasattr(value, "index"):
+        return _proj_annotation(value)
     # Labels container
     if qname.endswith(".Labels") or (hasattr(value, "names") and hasattr(value, "values") and not isinstance(value, dict)):
         names = getattr(value, "names", None)
@@ -485,6 +509,59 @@ def c_wsd_02() -> dict[str, Any]:
                 "my_open": _capture(lambda: my_missing_file.open(), project=_proj_opened),
             }
 
+    return results
+
+
+def c_wsd_03() -> dict[str, Any]:
+    """C-WSD-03: MaskedTiledAnnotationCallback (__init__, __call__)."""
+    from wsi_data.wholeslidedata.callbacks import MaskedTiledAnnotationCallback
+
+    def _fresh_anns() -> list[Any]:
+        return [
+            _make_annotation(7, (0, 0, 16, 16), "tissue", 1),
+            _make_annotation(11, (8, 8, 24, 24), "tumor", 2),
+        ]
+
+    def _run_case(kwargs: dict[str, Any], anns: list[Any]) -> dict[str, Any]:
+        before_indices = [a.index for a in anns]
+        call_rec = _capture(lambda: MaskedTiledAnnotationCallback(**kwargs)(anns))
+        after_indices = [a.index for a in anns]
+        return {
+            "before_indices": before_indices,
+            "after_indices": after_indices,
+            "index_mutated": before_indices != after_indices,
+            "count": len(call_rec["result"]) if call_rec["status"] == "ok" and isinstance(call_rec["result"], list) else None,
+            "call": call_rec,
+        }
+
+    all_labels = ["tissue", "tumor"]
+    sweeps = {
+        "default": {"tile_size": 8, "ratio": 1, "overlap": 0, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": all_labels},
+        "tile_size_4": {"tile_size": 4, "ratio": 1, "overlap": 0, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": all_labels},
+        "ratio_2": {"tile_size": 8, "ratio": 2, "overlap": 0, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": all_labels},
+        "overlap_4": {"tile_size": 8, "ratio": 1, "overlap": 4, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": all_labels},
+        "full_coverage": {"tile_size": 8, "ratio": 1, "overlap": 0, "full_coverage": True, "only_intersection": False, "intersection_percentage": 0.0, "label_names": all_labels},
+        "only_intersection": {"tile_size": 8, "ratio": 1, "overlap": 0, "full_coverage": False, "only_intersection": True, "intersection_percentage": 0.0, "label_names": all_labels},
+        "intersection_pct_0_5": {"tile_size": 10, "ratio": 1, "overlap": 0, "full_coverage": True, "only_intersection": True, "intersection_percentage": 0.5, "label_names": all_labels},
+        "label_names_tissue": {"tile_size": 8, "ratio": 1, "overlap": 0, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": ["tissue"]},
+        "label_names_missing": {"tile_size": 8, "ratio": 1, "overlap": 0, "full_coverage": False, "only_intersection": False, "intersection_percentage": 0.0, "label_names": ["missing"]},
+    }
+
+    results: dict[str, Any] = {name: _run_case(cfg, _fresh_anns()) for name, cfg in sweeps.items()}
+    results["empty_annotations"] = _run_case({"tile_size": 8, "label_names": all_labels}, [])
+    results["small_non_covering"] = _run_case(
+        {"tile_size": 8, "full_coverage": True, "only_intersection": True, "intersection_percentage": 0.9, "label_names": all_labels},
+        [_make_annotation(3, (1, 1, 3, 3), "tissue", 1)],
+    )
+    from wholeslidedata.annotation.types import Annotation
+
+    invalid_bowtie = Annotation.create(
+        index=13,
+        coordinates=[(0, 0), (16, 16), (16, 0), (0, 16), (0, 0)],
+        label={"name": "tissue", "value": 1},
+    )
+    results["invalid_geometry"] = _run_case({"tile_size": 8, "label_names": all_labels}, [invalid_bowtie])
+    results["invalid_tile_size"] = _capture(lambda: MaskedTiledAnnotationCallback(tile_size=0, label_names=all_labels)(_fresh_anns()))
     return results
 
 

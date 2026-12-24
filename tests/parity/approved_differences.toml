@@ -1016,3 +1016,63 @@ actual = "'ok'"
 reason = "A file class is accepted as file_type; it raised UnboundLocalError."
 step = "S22"
 approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.exception"
+expected = "None"
+actual = "{'message': 'Cannot crop shape (16, 16, 3) to (-4, 4)', 'type': 'builtins.ValueError'}"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.result"
+expected = "ndarray |u1 (0, 4, 3) sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+actual = "None"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.exception"
+expected = "None"
+actual = "{'message': 'Cannot crop shape (16, 16, 3) to (32, 32)', 'type': 'builtins.ValueError'}"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.result"
+expected = "ndarray |u1 (0, 0, 3) sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+actual = "None"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24

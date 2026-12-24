@@ -5,7 +5,23 @@ from wholeslidedata.annotation.callbacks import AnnotationCallback
 from wholeslidedata.annotation.types import Annotation
 
 
+def _polygon_coordinates(shape):
+    """Outlines of the polygons in a shape; its points and lines have no area and are left out."""
+    if shape.geom_type == "Polygon":
+        return [np.array(shape.exterior.coords)]
+    return [coords for part in getattr(shape, "geoms", ()) for coords in _polygon_coordinates(part)]
+
+
 class MaskedTiledAnnotationCallback(AnnotationCallback):
+    """
+    Replaces an annotation by the tiles that cover its bounding box. Each tile keeps its parts of the
+    annotation in `mask_coordinates`.
+
+    :param full_coverage: keep only tiles covered by at least `intersection_percentage` (0 to 1)
+    :param only_intersection: leave out tiles that do not meet the annotation. The others stay full
+        tiles; one that only touches the border is kept, with empty `mask_coordinates`.
+    """
+
     def __init__(
         self,
         tile_size,
@@ -36,70 +52,21 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
             x1, y1, x2, y2 = annotation.bounds
             for x in range(x1, x2, self._tile_size - self._overlap):
                 for y in range(y1, y2, self._tile_size - self._overlap):
-                    box_poly = geometry.box(
-                        x, y, x + self._tile_size, y + self._tile_size
+                    tile = geometry.box(x, y, x + self._tile_size, y + self._tile_size)
+                    intersection = tile.intersection(annotation.geometry)
+                    covered = intersection.area / tile.area >= self._intersection_percentage
+                    if self._full_coverage and not covered:
+                        continue
+                    if self._only_intersection and intersection.is_empty:
+                        continue
+                    new_annotations.append(
+                        Annotation.create(
+                            index=index,
+                            coordinates=tile.exterior.coords,
+                            label=annotation.label.todict(),
+                        )
                     )
-                    intersection_percentage = (
-                        box_poly.intersection(annotation.geometry).area / box_poly.area
-                    )
-                    if (
-                        not self._full_coverage
-                        or intersection_percentage >= self._intersection_percentage
-                    ):
-                        # Return only the intersection of the box_poly with the annotation.
-                        if self._only_intersection:
-                            _box_poly = box_poly.intersection(annotation.geometry)
-                            if _box_poly.is_empty:
-                                continue
-                        else:
-                            _box_poly = box_poly
-                        if _box_poly.geom_type == "Polygon":
-                            _box_poly = [box_poly]
-                        for box_poly in _box_poly:
-                            new_annotations.append(
-                                Annotation.create(
-                                    index=index,
-                                    # type=annotation.type,
-                                    coordinates=box_poly.exterior.coords,
-                                    label=annotation.label.todict(),
-                                )
-                            )
-                            # Add intersection of box_poly with parent annotation.
-                            intersections = []
-                            if (
-                                box_poly.intersection(annotation.geometry).geom_type
-                                == "GeometryCollection"
-                            ):
-                                for intersection in box_poly.intersection(
-                                    annotation.geometry
-                                ).geoms:
-                                    if intersection.geom_type == "Polygon":
-                                        intersections.append(
-                                            np.array(intersection.exterior.coords)
-                                        )
-                                    elif intersection.geom_type == "MultiPolygon":
-                                        for poly in intersection.geoms:
-                                            intersections.append(
-                                                np.array(poly.exterior.coords)
-                                            )
-                                    elif intersection.geom_type == "LineString":
-                                        pass
-                            else:
-                                intersection = box_poly.intersection(
-                                    annotation.geometry
-                                )
-                                if intersection.geom_type == "Polygon":
-                                    intersections.append(
-                                        np.array(intersection.exterior.coords)
-                                    )
-                                elif intersection.geom_type == "MultiPolygon":
-                                    for poly in intersection.geoms:
-                                        intersections.append(
-                                            np.array(poly.exterior.coords)
-                                        )
-                                else:
-                                    pass
-                            new_annotations[-1].mask_coordinates = intersections
-                            index += 1
+                    new_annotations[-1].mask_coordinates = _polygon_coordinates(intersection)
+                    index += 1
 
         return new_annotations

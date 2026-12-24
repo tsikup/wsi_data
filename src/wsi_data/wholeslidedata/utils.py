@@ -439,22 +439,22 @@ def get_files(
 
 
 def crop_data(data, output_shape):
+    """
+    Cut the center out of an image, or out of every image of a batch.
 
-    if (data.shape[0] == output_shape[0]) and (data.shape[1] == output_shape[1]):
-        return data
-
-    cropx = (data.shape[0] - output_shape[0]) // 2
-    cropy = (data.shape[1] - output_shape[1]) // 2
-
-    if len(data.shape) == 2:
-        return data[cropx:-cropx, cropy:-cropy]
-    if len(data.shape) == 3:
-        return data[cropx:-cropx, cropy:-cropy, :]
-    if len(data.shape) == 4:
-        cropx = (data.shape[1] - output_shape[0]) // 2
-        cropy = (data.shape[2] - output_shape[1]) // 2
-        return data[:, cropx:-cropx, cropy:-cropy, :]
-    if len(data.shape) == 5:
-        cropx = (data.shape[2] - output_shape[0]) // 2
-        cropy = (data.shape[3] - output_shape[1]) // 2
-        return data[:, :, cropx:-cropx, cropy:-cropy, :]
+    :param data: H,W or H,W,C; or with one (B,H,W,C) or two (B,N,H,W,C) dimensions before them
+    :param output_shape: height and width of the result. If an odd number of pixels
+        is cut, one more is cut at the end than at the start.
+    """
+    first = {2: 0, 3: 0, 4: 1, 5: 2}.get(len(data.shape))
+    if first is None:
+        raise ValueError(f"crop_data needs 2 to 5 dimensions, got shape {tuple(data.shape)}")
+    if len(output_shape) < 2:
+        raise ValueError(f"output_shape needs height and width, got {tuple(output_shape)}")
+    window = [slice(None)] * first
+    for size, target in zip(data.shape[first:], output_shape[:2]):
+        if not 0 <= target <= size:
+            raise ValueError(f"Cannot crop shape {tuple(data.shape)} to {tuple(output_shape)}")
+        start = (size - target) // 2
+        window.append(slice(start, start + target))
+    return data[tuple(window)]
