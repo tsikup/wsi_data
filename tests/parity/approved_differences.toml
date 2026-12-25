@@ -1,0 +1,1138 @@
+# Owner-approved differences from the B5 references, applied by parity.compare.
+#
+# Schema version 1. Each entry is one [[difference]] table with exactly these keys:
+#   case      reference id, e.g. "C-H5-01"
+#   trials    non-empty list from "seed0_a", "seed0_b", "seed1"
+#   path      exact path of the mismatch, e.g. "output.result[0].shape"
+#   expected  Difference.expected, copied from the failing comparison
+#   actual    Difference.actual, copied from the failing comparison
+#   reason    why the change is intended
+#   step      rewrite step that introduced it, e.g. "S10"
+#   approved  owner approval date as a TOML date, e.g. 2026-12-20
+#
+# An entry approves only that exact difference (arrays are identified by dtype,
+# shape and SHA256, masked ones also by their mask). Value mismatches ignore
+# masked-out elements; dtype and shape mismatches cover the whole array and need an
+# entry each. An entry fails its case once the difference no longer occurs.
+# Add entries only after explicit owner approval.
+schema_version = 1
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output"
+expected = "{'tissue_mask': {'call': {'exception': None, 'result': ndarray |u1 (16, 16) sha256:a1919a0f3720440352ab481fe06b35412051c88c64fec53ad2deacd8a462d5c2, 'status': 'ok'}, 'mock_calls': [{'args': [], 'kwargs': {'downsample': '8.0', 'return_contours': 'True', 'slide_path': 'slide_mr.synthetic'}}]}}"
+actual = "{}"
+reason = "MultiResWholeSlideImage.get_tissue_mask was removed: he_preprocessing v2 has no slide-level tissue mask function."
+step = "S10a"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_rgb_false_gray.exception.message"
+expected = "'shape mismatch: value array of shape (2,) could not be broadcast to indexing result of shape (0,8)'"
+actual = "'operands could not be broadcast together with shapes (8,8) (2,) '"
+reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_scalar_rgb_match.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_scalar_rgb_match.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_tuple_rgb.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:c56eca8f2c11b102904dcba81ec792c4f1eae58333b323a76e63909212aa25b2"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.apply_tuple_rgb.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_apply.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_apply.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_roundtrip.after.args[0]"
+expected = "ndarray |u1 (8, 8, 3) sha256:09b3efa0615054048b4a8398a0a4b02d2a650890c2b7ce90e58a1e0aa9fccea4"
+actual = "ndarray |u1 (8, 8, 3) sha256:b312fe56592febaa20bd31cef6b3978d8cda06daf3c5fe0897648b7db805fbea"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.compose_roundtrip.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_dtype_float32.after.args[0]"
+expected = "ndarray <f4 (4, 4, 3) sha256:abfcc25606f010639a23598080bcc72a3ef90d68589c6efc00024cf2ddbf5cce"
+actual = "ndarray <f4 (4, 4, 3) sha256:5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_dtype_float32.mutated"
+expected = "True"
+actual = "False"
+reason = "he_preprocessing v2 replace_pixels works on a copy, so the input tile is no longer changed."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_shape_1d.exception.message"
+expected = "'shape mismatch: value array of shape (3,) could not be broadcast to indexing result of shape (0,)'"
+actual = "'operands could not be broadcast together with shapes (8,) (3,) '"
+reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_rgb_false.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_scalar_rgb.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-AUG-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.meta_tuple_rgb.result.always_apply"
+expected = "True"
+actual = "None"
+reason = "albumentations 2 has no always_apply attribute."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.exception"
+expected = "None"
+actual = "{'message': 'tile must be at least 21x21 pixels, got shape (8, 8, 3)', 'type': 'builtins.ValueError'}"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.result"
+expected = "{'target': {'img_array': ndarray |u1 (8, 8, 3) sha256:f3909c25171c3ba83948fff163eafedadbd5db5ceb63415bd7b9173839be245a, 'spacing': 0.5, 'x': 12, 'y': 12}}"
+actual = "None"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.filters_pass.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.exception"
+expected = "None"
+actual = "{'message': 'tile must be at least 21x21 pixels, got shape (8, 8, 3)', 'type': 'builtins.ValueError'}"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.result"
+expected = "{'target': {'img_array': ndarray |u1 (8, 8, 3) sha256:f3909c25171c3ba83948fff163eafedadbd5db5ceb63415bd7b9173839be245a, 'spacing': 0.5, 'x': 12, 'y': 12}}"
+actual = "None"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.filters.tissue_strict.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "he_preprocessing v2 rejects tiles under 21x21 in the tissue check."
+step = "S10b"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.exception"
+expected = "{'message': '0', 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, {'__type__': 'torch.Tensor', 'data': ndarray |u1 (16, 16, 1) sha256:ab7dca1c450b75f12652df92acf2e62f77611cb42eab6dd2acb69e76cb6a28b8, 'device': 'cpu', 'dtype': 'torch.uint8', 'requires_grad': False, 'shape': [16, 16, 1]})"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.getitem_single_seg.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.exception"
+expected = "{'message': \"Accessing a group is done with bytes or str, not <class 'dict'>\", 'type': 'builtins.TypeError'}"
+actual = "None"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.result"
+expected = "None"
+actual = "{'images': (ndarray <i8 (2,) sha256:9d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db, ndarray <i8 (2,) sha256:a48a3bb0b09723797dc0fff5e4e1c857af4ee204b1eb0106204277d6115b4b38)}"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_seg_and_transforms.result.label_dist_seg.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_segmentation_mismatched_labels.exception.message"
+expected = "'string indices must be integers'"
+actual = "\"string indices must be integers, not 'str'\""
+reason = "Python 3.11 words this TypeError differently; the type is the same."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.label_dist.exception"
+expected = "{'message': \"'labels'\", 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Label counts of an image-only dataset are None instead of a KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.label_dist.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Label counts of an image-only dataset are None instead of a KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.exception"
+expected = "{'message': \"Accessing a group is done with bytes or str, not <class 'dict'>\", 'type': 'builtins.TypeError'}"
+actual = "None"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.result"
+expected = "None"
+actual = "{'context': (ndarray <i8 (2,) sha256:96fb5e4a2704b410bbf097c41e40ff8118ef0bc819ccf4344f31f694d12d536a, ndarray <i8 (2,) sha256:d5bbca397bd239df7e7faf5bad16b1ef9794b766e90215d31b25d1f732fcb093), 'target': (ndarray <i8 (2,) sha256:96fb5e4a2704b410bbf097c41e40ff8118ef0bc819ccf4344f31f694d12d536a, ndarray <i8 (2,) sha256:a48a3bb0b09723797dc0fff5e4e1c857af4ee204b1eb0106204277d6115b4b38)}"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.label_dist.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Segmentation label counts work: pixel counts per resolution instead of a TypeError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.exception"
+expected = "{'message': '0', 'type': 'builtins.KeyError'}"
+actual = "None"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, {'__type__': 'torch.Tensor', 'data': ndarray |u1 (16, 16, 1) sha256:82e565c7db0ed6be8b9132dbdb01f01afd9d89fe33d3e13d9166ff8c485d7983, 'device': 'cpu', 'dtype': 'torch.uint8', 'requires_grad': False, 'shape': [16, 16, 1]})"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_single.result.item0.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Single-resolution segmentation items can be read instead of raising KeyError."
+step = "S11"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.exception"
+expected = "{'message': \"'tuple' object has no attribute 'permute'\", 'type': 'builtins.AttributeError'}"
+actual = "None"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.result"
+expected = "None"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (16, 16, 3) sha256:a822758e44b7dc594ba523c5f989b975b52276132747545d2af8e1755739e6a0, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [16, 16, 3]}"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_channels_last_image_only.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only.result.item0"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:e7fa47b20bdd70e448f9f089f97c4002cec1857e5ab0d5e3437653ff22872ed8"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:bb317e3be742d4aef2bf1d7f1c7cf89433c3fd12a0ab4fb47e7c563d51ea319f"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].context.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:1ee6a8083a765c3aa0859213fdabf487ffc196b96a78e5dfcc397cdba8c08903"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:ab7dca1c450b75f12652df92acf2e62f77611cb42eab6dd2acb69e76cb6a28b8"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.multires_seg.result.tf_item0_channels_last[1].target.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+actual = "dtype of ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+actual = "dtype of ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls.result.item1_get_item[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986"
+actual = "dtype of ndarray <i8 (1,) sha256:d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:b35d40f36726f77e64864c67ffe91369f467d564da6889ab21237188db61c620, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986"
+actual = "dtype of ndarray <i8 (1,) sha256:d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a4"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-04"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.single_res_cls_fallback.result.item1_fallback[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[0]"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[1].data"
+expected = "dtype of ndarray |u1 (1,) sha256:6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+actual = "dtype of ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.classification_single.result.item0[1].dtype"
+expected = "'torch.uint8'"
+actual = "'torch.int64'"
+reason = "Class labels keep their stored int64 dtype instead of uint8; the values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.exception"
+expected = "{'message': \"'tuple' object has no attribute 'permute'\", 'type': 'builtins.AttributeError'}"
+actual = "None"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.result"
+expected = "None"
+actual = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (16, 16, 3) sha256:a822758e44b7dc594ba523c5f989b975b52276132747545d2af8e1755739e6a0, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [16, 16, 3]}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]})"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_classification_channels_last.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "channels_last works for items without a mask; the image was a tuple and raised AttributeError."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_multires.result.item0"
+expected = "({'context': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:fd819852cf81f6817d9a43914e125a4410f5268b05cac802aa8ef4ba18fb1c19, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, 'target': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}}, None)"
+actual = "{'context': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:fd819852cf81f6817d9a43914e125a4410f5268b05cac802aa8ef4ba18fb1c19, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, 'target': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:11c11bfff23c6ff5e7a45150657df0857d98682c492051d56526b5cdff5962a2, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.image_only_single.result.item0"
+expected = "({'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}, None)"
+actual = "{'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 16, 16) sha256:c1a1e5c03f3f8511d029529d0cbeda710d20cf04a7ba827729006362e9214405, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 16, 16]}"
+reason = "The item holds the image itself instead of the tuple (image, None); pixel values are the same."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:ade43a341f1bae81330a09489292bdbe6457d333b4a5851b1e49c8f5722fea59"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:c28a04510de39c34d2d9b8dcd0798f0336db9ec0b6ec62bc6b493886307686ad"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].context.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.data"
+expected = "shape of ndarray |u1 (16, 1, 16) sha256:8e477e2f0878844f038f16c7ed889cff400c8a68bfa069e46fcb6871f2e30f31"
+actual = "shape of ndarray |u1 (16, 16, 1) sha256:4cc2045b423247fceb2b8ee8eb33aa38ad16f3c0600f87827ca5891570760ede"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.shape[1]"
+expected = "1"
+actual = "16"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-05"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.segmentation_multires.result.item0[1].target.shape[2]"
+expected = "16"
+actual = "1"
+reason = "channels_last leaves masks in height, width, channel order instead of width, channel, height."
+step = "S12"
+approved = 2026-12-23
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_read_hdf5_missing_file.after.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.err_read_hdf5_missing_file.before.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.exception"
+expected = "None"
+actual = "{'message': \"FeatureDatasetHDF5.get_label_distribution() got an unexpected keyword argument 'replace_names'\", 'type': 'builtins.TypeError'}"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.result"
+expected = "{'figure': {'axes_count': 1, 'type': 'matplotlib.figure.Figure', 'xlabels': ['labels']}, 'labels': {'columns': ['labels'], 'type': 'pandas.core.frame.DataFrame', 'values': [['A'], ['B'], ['A']]}}"
+actual = "None"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_figure.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "Figures were removed in S09a, so the call raises TypeError."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_list.result.type"
+expected = "'pandas.core.series.Series'"
+actual = "'pandas.Series'"
+reason = "pandas 3 reports the same class under its public name."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_empty_dir.result.state.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_multires_survival.result.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.item0.labels"
+expected = "{'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:013878a8562212fa4f835fbdfdfc8a66f5660acce687e76c3737b1da48915c99, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}"
+actual = "None"
+reason = "Without a label column in data_cols, items have None instead of -100."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.item0.labels_group"
+expected = "{'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:013878a8562212fa4f835fbdfdfc8a66f5660acce687e76c3737b1da48915c99, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}"
+actual = "None"
+reason = "Without a label column in data_cols, items have None instead of -100."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_no_labels.result.state.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_standard.result.load_ram"
+expected = "True"
+actual = "None"
+reason = "load_ram was removed; the ported case records None for it."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.init_standard.result.multiresolution"
+expected = "True"
+actual = "False"
+reason = "multiresolution counts feature columns only; this dataset has one."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.read_hdf5_load_ram_true.after.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.read_hdf5_load_ram_true.before.args"
+expected = "length 2, unmatched [True]"
+actual = "length 1, unmatched []"
+reason = "load_ram was removed, so the ported call passes only the path."
+step = "S19"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.default_lifecycle.result.channels_last"
+expected = "False"
+actual = "None"
+reason = "channels_last had no effect and was removed; the ported case records None for it."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.exception"
+expected = "{'message': \"Can't synchronously read data (identifier is not of specified type)\", 'type': 'builtins.OSError'}"
+actual = "None"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.result"
+expected = "None"
+actual = "{'x_context': ndarray |u1 (16, 16, 3) sha256:add7b724f006f65e2cf601eb9aca2adb857892dc4cbc89d68e6b880b3ff6d196, 'x_target': ndarray |u1 (16, 16, 3) sha256:e9bdcd61b40ac1c5a8b95d5628bfc04131025f447719060a84d6b1d6bb2250d0}"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-H5-03"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.open_close_reopen.result.read_after_close.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "Reading after close() opens the file again instead of failing."
+step = "S20"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.invalid_type.exception.message"
+expected = "\"local variable 'class_type' referenced before assignment\""
+actual = "\"file_type must be one of ['mrwsi', 'wsi', 'wsa'] or a file class, got 'invalid'\""
+reason = "An unknown file_type raises ValueError; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.invalid_type.exception.type"
+expected = "'builtins.UnboundLocalError'"
+actual = "'builtins.ValueError'"
+reason = "An unknown file_type raises ValueError; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.exception"
+expected = "{'message': \"local variable 'class_type' referenced before assignment\", 'type': 'builtins.UnboundLocalError'}"
+actual = "None"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.result"
+expected = "None"
+actual = "[{'__type__': 'wsi_data.wholeslidedata.files.MultiResWholeSlideImageFile', 'mode': 'default', 'path': '<TMP>/slides/case_a.synthetic'}, {'__type__': 'wsi_data.wholeslidedata.files.MultiResWholeSlideImageFile', 'mode': 'default', 'path': '<TMP>/slides/case_b.synthetic'}]"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.mrwsi_cls.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.exception"
+expected = "{'message': \"local variable 'class_type' referenced before assignment\", 'type': 'builtins.UnboundLocalError'}"
+actual = "None"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.result"
+expected = "None"
+actual = "[{'__type__': 'wholeslidedata.data.files.WholeSlideAnnotationFile', 'mode': 'default', 'path': '<TMP>/anns/case_a.geojson'}, {'__type__': 'wholeslidedata.data.files.WholeSlideAnnotationFile', 'mode': 'default', 'path': '<TMP>/anns/case_b.geojson'}]"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-07"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.folder_factory.wsa_cls.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "A file class is accepted as file_type; it raised UnboundLocalError."
+step = "S22"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.exception"
+expected = "None"
+actual = "{'message': 'Cannot crop shape (16, 16, 3) to (-4, 4)', 'type': 'builtins.ValueError'}"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.result"
+expected = "ndarray |u1 (0, 4, 3) sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+actual = "None"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.neg_shape.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.exception"
+expected = "None"
+actual = "{'message': 'Cannot crop shape (16, 16, 3) to (32, 32)', 'type': 'builtins.ValueError'}"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.result"
+expected = "ndarray |u1 (0, 0, 3) sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+actual = "None"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-08"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.crop_data.oob_32x32.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
+step = "S23"
+approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.invalid.exception.message"
+expected = "'The relative size of detail patches must divide tile size perfectly. E.g. target size -> 512, then detail_size -> [256, 128, 64, ...] '"
+actual = "\"'MultiResWholeSlideImage' object has no attribute 'get_num_details'\""
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.invalid.exception.type"
+expected = "'builtins.AssertionError'"
+actual = "'builtins.AttributeError'"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.exception"
+expected = "None"
+actual = "{'message': \"'MultiResWholeSlideImage' object has no attribute 'get_num_details'\", 'type': 'builtins.AttributeError'}"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.result"
+expected = "(4, 2, 2, 2.0, 1.0)"
+actual = "None"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.mr_get_data.dict_with_details.result"
+expected = "{}"
+actual = "{'details': ndarray |u1 (8, 8, 3) sha256:88883436e580f17812dad543497cd969a841bb3163fd631aca5da19525a912fd}"
+reason = "'details' is an ordinary spacing name now, so its tile is read; it was skipped."
+step = "S29"
+approved = 2026-12-25

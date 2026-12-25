@@ -1,3 +1,5 @@
-pip uninstall wsi_data
-rm -r build dist wsi_data.egg-info
-python setup.py install
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 -m pip install "$@" "${SCRIPT_DIR}"
