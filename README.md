@@ -126,6 +126,25 @@ as before; `tile.mask_holes` has a list of hole outlines for each of them, in th
 Tiles outside the annotation or completely inside a hole have empty lists; drawing them used to fail with a `TypeError`.
 Before, `mask_coordinates` had one empty outline for them, so check that the list is not empty before using its first item.
 
+## Masks of tiles
+
+The masks of `create_batch_sampler` now have the label of the annotation at each pixel. If label 1 covers 40% of a tile,
+label 2 covers 30% and the rest has no annotation, the mask shows these areas, with 0 for the rest and for holes. Pixels
+on the border of an annotation belong to it, so the pixel counts can be slightly higher. Where annotations overlap, the
+highest label is used.
+
+Before, the masks were drawn from the kept tiles, so the whole tile got one label. **This changes training labels, also
+with the default `intersection_percentage=1.0`:** another label inside a tile was missing where it had no kept tile of
+its own, and context masks were 0 outside the kept tiles. `intersection_percentage` still decides which tiles are kept,
+for each annotation separately.
+
+`get_data(with_mask=True)` of the slide classes does the same if their annotations come from
+`MaskedTiledAnnotationCallback`. Put callbacks that scale annotations before that one; otherwise the masks show whole
+tiles again.
+
+Pixels without annotation are 0, so do not use 0 as the value of a label if you need to tell them apart. The default
+`labels` of `create_batch_sampler` uses 0 for `tissue`.
+
 ## Names of spacings
 
 `create_batch_sampler(file_type="mrwsi")` needs a spacing named `target`; `Single_WSI_Dataset` with several resolutions

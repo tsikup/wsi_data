@@ -15,10 +15,9 @@ from wholeslidedata.data.mode import WholeSlideMode
 from wholeslidedata.samplers.annotationsampler import OrderedAnnotationSampler
 from wholeslidedata.samplers.batchsampler import BatchSampler
 from wholeslidedata.samplers.batchshape import BatchShape
-from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
 from wholeslidedata.samplers.pointsampler import CenterPointSampler
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
-from wsi_data.wholeslidedata.callbacks import MaskedTiledAnnotationCallback
+from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.dataset import MultiResWholeSlideDataSet
 from wsi_data.wholeslidedata.files import (
     MultiResWholeSlideImageFile,
@@ -169,13 +168,13 @@ def create_batch_sampler(
     if file_type == "mrwsi":
         sample_sampler = MultiResSampleSampler(
             patch_sampler=MultiResPatchSampler(center=True, relative=False),
-            patch_label_sampler=SegmentationPatchLabelSampler(),
+            patch_label_sampler=AnnotationMaskSampler(),
             batch_shape=batch_shape,
         )
     else:
         sample_sampler = SingleResSampleSampler(
             patch_sampler=MultiResPatchSampler(center=True, relative=False),
-            patch_label_sampler=SegmentationPatchLabelSampler(),
+            patch_label_sampler=AnnotationMaskSampler(),
             batch_shape=batch_shape,
         )
 

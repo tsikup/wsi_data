@@ -12,8 +12,8 @@ from wholeslidedata.image.backend import WholeSlideImageBackend
 from wholeslidedata.image.spacings import take_closest_level
 from wholeslidedata.image.wholeslideimage import WholeSlideImage
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
-from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
 
+from .callbacks import AnnotationMaskSampler
 from .tile import plan_tile_at_level
 
 
@@ -41,7 +41,7 @@ class MultiResWholeSlideImage(WholeSlideImage):
         else:
             self.annotation = None
 
-        self.mask_sampler: SegmentationPatchLabelSampler = None
+        self.mask_sampler: AnnotationMaskSampler = None
 
     @property
     def labels(self):
@@ -70,7 +70,7 @@ class MultiResWholeSlideImage(WholeSlideImage):
         )
 
     def create_mask_sampler(self):
-        self.mask_sampler = SegmentationPatchLabelSampler()
+        self.mask_sampler = AnnotationMaskSampler()
 
     def get_thumbnail(self, spacing=8):
         spacing = self.get_real_spacing(spacing)

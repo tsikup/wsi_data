@@ -6,15 +6,22 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
+from shapely import geometry
+from wholeslidedata import WholeSlideAnnotation
+from wholeslidedata.annotation.callbacks import OffsetAnnotationCallback
+from wholeslidedata.data.dataset import fix_annotation_offsets
 from wholeslidedata.data.files import WholeSlideAnnotationFile, WholeSlideImageFile
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 
 from test_wholeslideimage import SyntheticBackend
 from wsi_data.wholeslidedata import utils
+from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
+from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage, MyWholeSlideImage
 
 # By extension in the order of EXTENSIONS, then in natural order.
 SLIDES = ["s1.tif", "s02.tif", "s2.tif", "s10.tif", "s3.svs", "s1.ndpi", "s2.ndpi", "s10.ndpi"]
@@ -238,6 +245,221 @@ class TestDefaultSpacing(SlideFolder):
                 self.assertTrue((mask[position < 1050] == 1).all())
                 self.assertTrue((mask[position > 1070] == 0).all())
                 self.assertEqual(set(np.unique(mask)), {0, 1})
+
+
+
+def box(x1, y1, x2, y2) -> list:
+    return [[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]]
+
+
+class TestTileMasks(SlideFolder):
+    """Masks of tiles of 100x100 pixels at level 0 (spacing 0.25)."""
+
+    SQUARE = box(200, 200, 300, 300)
+
+    LABELS = {"one": 1, "two": 2, "seven": 7}
+
+    def write(self, name, shapes) -> Path:
+        """shapes: (label name, outline, *holes)"""
+        path = self.root / f"{name}.geojson"
+        path.write_text(json.dumps([
+            {
+                "type": "Feature",
+                "geometry": {"type": "Polygon", "coordinates": rings},
+                "properties": {"classification": {"name": name}},
+            }
+            for name, *rings in shapes
+        ]))
+        return path
+
+    def tiling(self, *label_names, intersection=1.0) -> MaskedTiledAnnotationCallback:
+        return MaskedTiledAnnotationCallback(
+            100, label_names or list(self.LABELS), full_coverage=True, intersection_percentage=intersection
+        )
+
+    def samplers(self, files, callbacks, spacing=0.25, file_type="wsi") -> tuple:
+        parser = QuPathAnnotationParser(labels=self.LABELS, callbacks=callbacks)
+        return utils.create_batch_sampler(
+            image_files=[
+                CLASSES[file_type]("default", self.root / f"{name}.tif", image_backend=SyntheticBackend) for name in files
+            ],
+            annotation_files=[
+                WholeSlideAnnotationFile("default", self.write(name, shapes), annotation_parser=parser)
+                for name, shapes in files.items()
+            ],
+            file_type=file_type,
+            tile_size=100,
+            labels=self.LABELS,
+            spacing=spacing,
+        )[:2]
+
+    def masks(self, *shapes, intersection=1.0, callbacks=None, **settings) -> dict:
+        """The masks, by the upper left corner of the tile."""
+        callbacks = callbacks or (self.tiling(intersection=intersection),)
+        batches, references = self.samplers({"s1": shapes}, callbacks, **settings)
+        found = {}
+        for _ in range(len(references)):
+            (reference,) = references.batch()
+            _, (sample,) = batches.batch([reference])
+            masks = [mask for by_size in sample.values() for mask in by_size.values()]
+            corner = tuple(int(value) - 50 for value in reference["point"])
+            found[corner] = masks[0] if len(masks) == 1 else masks
+        return found
+
+    def assert_mask(self, mask, *areas) -> None:
+        """areas: ((x1, y1, x2, y2), label) in pixels of the tile. Both end pixels belong to an area."""
+        expected = np.zeros((100, 100), np.uint8)
+        for (x1, y1, x2, y2), label in areas:
+            expected[y1:y2 + 1, x1:x2 + 1] = label
+        np.testing.assert_array_equal(mask, expected)
+
+    def test_two_labels_and_nothing(self) -> None:
+        # 40% of the tile is label 1, 30% is label 2, the rest has no annotation.
+        one, two = ("one", box(200, 200, 240, 300)), ("two", box(240, 200, 270, 300))
+        areas = ((0, 0, 40, 99), 1), ((40, 0, 70, 99), 2)
+        for shapes in ((one, two), (two, one)):
+            found = self.masks(*shapes, intersection=0.4)
+            self.assertEqual(list(found), [(200, 200)])
+            self.assert_mask(found[200, 200], *areas)
+        found = self.masks(one, two, intersection=0.3)
+        self.assertEqual(sorted(found), [(200, 200), (240, 200)])
+        self.assert_mask(found[200, 200], *areas)
+        self.assert_mask(found[240, 200], ((0, 0, 0, 99), 1), ((0, 0, 30, 99), 2))
+
+    def test_an_annotation_too_small_for_a_tile_is_in_the_mask(self) -> None:
+        found = self.masks(("one", box(200, 200, 400, 300)), ("two", box(200, 200, 250, 250)))
+        self.assertEqual(sorted(found), [(200, 200), (300, 200)])
+        self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((0, 0, 50, 50), 2))
+        self.assert_mask(found[300, 200], ((0, 0, 99, 99), 1))
+
+    def test_a_hole_has_no_label(self) -> None:
+        found = self.masks(("one", self.SQUARE, box(230, 230, 270, 270)), intersection=0.8)
+        self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((30, 30, 70, 70), 0))
+
+    def test_a_label_that_is_not_tiled_is_in_the_mask(self) -> None:
+        found = self.masks(("one", self.SQUARE), ("seven", box(210, 210, 220, 220)), callbacks=[self.tiling("one")])
+        self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((10, 10, 20, 20), 7))
+
+    def test_annotations_without_a_kept_tile_are_in_the_mask(self) -> None:
+        shapes = ("one", self.SQUARE), ("two", box(210, 210, 220, 220))
+        found = self.masks(*shapes, callbacks=[self.tiling("two")])  # no tile at all; `one` is kept as it is
+        self.assertEqual(list(found), [(200, 200)])
+        self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((10, 10, 20, 20), 2))
+
+    def test_a_callback_for_each_label(self) -> None:
+        shapes = ("one", self.SQUARE), ("two", box(200, 200, 300, 250))
+        one, two = self.tiling("one", intersection=0.5), self.tiling("two", intersection=0.5)
+        for callbacks in ((one, two), (two, one)):
+            for ordered in (shapes, shapes[::-1]):
+                found = self.masks(*ordered, callbacks=callbacks)
+                self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((0, 0, 99, 50), 2))
+
+    def test_masks_follow_annotations_that_are_moved(self) -> None:
+        shapes = ("one", self.SQUARE), ("two", box(210, 210, 220, 230)), ("seven", box(250, 250, 260, 260))
+        move = OffsetAnnotationCallback(100, 40)
+        tiling, second = self.tiling("one"), self.tiling("two")
+        for callbacks in ((move, tiling), (tiling, move), (tiling, move, second), (tiling, move, second, move)):
+            with self.subTest([type(callback).__name__ for callback in callbacks]):
+                x, y = (200 + 100 * callbacks.count(move), 200 + 40 * callbacks.count(move))
+                mask = self.masks(*shapes, callbacks=callbacks)[x, y]
+                self.assert_mask(mask, ((0, 0, 99, 99), 1), ((10, 10, 20, 30), 2), ((50, 50, 60, 60), 7))
+        batches, references = self.samplers({"s1": shapes}, [tiling])
+        with mock.patch("wholeslidedata.data.dataset.get_offset", return_value=(100, 40)):
+            for _ in range(2):  # the second time after a mask was drawn
+                fix_annotation_offsets(batches.dataset)
+                _, (sample,) = batches.batch(references.batch())
+                references._label_sampler.reset()
+                references._annotation_sampler.reset()
+                (mask,) = [mask for by_size in sample.values() for mask in by_size.values()]
+                self.assert_mask(mask, ((0, 0, 99, 99), 1), ((10, 10, 20, 30), 2), ((50, 50, 60, 60), 7))
+
+    def test_a_second_tiling_after_a_move(self) -> None:
+        shapes = ("two", box(210, 210, 220, 230)), ("one", self.SQUARE)
+        callbacks = [self.tiling("one"), OffsetAnnotationCallback(100, 40), self.tiling("two", intersection=0.01)]
+        found = self.masks(*shapes, callbacks=callbacks)
+        self.assertEqual(sorted(found), [(300, 240), (310, 250)])
+        self.assert_mask(found[300, 240], ((0, 0, 99, 99), 1), ((10, 10, 20, 30), 2))
+        self.assert_mask(found[310, 250], ((0, 0, 90, 90), 1), ((0, 0, 10, 20), 2))
+
+    def test_an_object_that_only_selects_annotations(self) -> None:
+        annotations = WholeSlideAnnotation(self.write("s1", [("one", self.SQUARE)]), labels=self.LABELS)
+        only_select = SimpleNamespace(select_annotations=annotations.select_annotations)
+        self.assert_mask(AnnotationMaskSampler().sample(only_select, (250, 250), (100, 100), 1), ((0, 0, 99, 99), 1))
+
+    def test_order_of_the_tiles(self) -> None:
+        files = {
+            "s2": [("two", box(200, 200, 300, 400)), ("one", box(200, 200, 400, 300))],
+            "s1": [("one", box(500, 500, 600, 700)), ("one", box(500, 500, 600, 600))],
+        }
+        batches, references = self.samplers(files, [self.tiling()])
+        found = []
+        while batch := references.batch():
+            reference = batch[0]["reference"]
+            annotation = batches.dataset.get_annotation_from_reference(reference)
+            corner = tuple(int(value) - 50 for value in batch[0]["point"])
+            found.append((reference.file_key, annotation.label.name, corner))
+        self.assertEqual(found, [
+            ("s1", "one", (500, 500)), ("s1", "one", (500, 600)), ("s1", "one", (500, 500)),
+            ("s2", "one", (200, 200)), ("s2", "one", (300, 200)),
+            ("s2", "two", (200, 200)), ("s2", "two", (200, 300)),
+        ])
+
+    def test_several_files_and_a_rescaled_spacing(self) -> None:
+        files = {
+            "s1": [("one", box(200, 200, 900, 900)), ("two", box(400, 380, 520, 560))],
+            "s2": [("two", box(200, 200, 900, 700)), ("one", box(500, 650, 700, 900)), ("seven", box(300, 300, 333, 350))],
+        }
+        batches, references = self.samplers(files, [self.tiling(intersection=0.3)], spacing=0.75)
+        plain = {}
+        for name in files:
+            plain[name] = MyWholeSlideImage("synthetic", backend=SyntheticBackend)
+            parser = QuPathAnnotationParser(labels=self.LABELS)
+            plain[name].annotation = WholeSlideAnnotation(self.root / f"{name}.geojson", parser=parser)
+        seen = []
+        while batch := references.batch():
+            (images,), (masks,) = batches.batch(batch)
+            (image,), (mask,) = [[tile for by_size in part.values() for tile in by_size.values()] for part in (images, masks)]
+            name, point = batch[0]["reference"].file_key, batch[0]["point"]
+            expected = plain[name].get_data(*point, 100, 100, 0.75, with_mask=True)
+            np.testing.assert_array_equal(image, expected[0])
+            np.testing.assert_array_equal(mask, expected[1])
+            seen.append(name)
+        self.assertEqual({*seen}, {"s1", "s2"})
+        self.assertGreater(sum(first != second for first, second in zip(seen, seen[1:])), 1)  # files take turns
+
+    def test_slides_give_the_same_masks_with_and_without_tiling(self) -> None:
+        shapes = {"one": geometry.box(200, 200, 340, 300), "two": geometry.box(220, 220, 260, 330)}
+        path = self.root / "s1.geojson"
+        path.write_text(json.dumps([
+            {
+                "type": "Feature",
+                "geometry": geometry.mapping(shape),
+                "properties": {"classification": {"name": name}},
+            }
+            for name, shape in shapes.items()
+        ]))
+        tiles = MaskedTiledAnnotationCallback(100, list(shapes), full_coverage=True, intersection_percentage=0.4)
+        for slide_class in (MultiResWholeSlideImage, MyWholeSlideImage):
+            masks = []
+            for callbacks in ((), (tiles,)):
+                parser = QuPathAnnotationParser(labels={"one": 1, "two": 2}, callbacks=callbacks)
+                slide = slide_class("synthetic", backend=SyntheticBackend)
+                slide.annotation = WholeSlideAnnotation(path, parser=parser)
+                spacing = {"target": 0.25} if slide_class is MultiResWholeSlideImage else 0.25
+                _, mask = slide.get_data(270, 260, 100, 100, spacing, with_mask=True)
+                masks.append(mask["target"] if isinstance(mask, dict) else mask)
+            with self.subTest(slide_class.__name__):
+                self.assertEqual(np.unique(masks[0]).tolist(), [0, 1, 2])
+                np.testing.assert_array_equal(*masks)
+
+    def test_context_shows_the_annotation_outside_the_kept_tiles(self) -> None:
+        # One tile fits in the 150x150 square. At 1.0 the context covers 400 pixels from (50, 50).
+        found = self.masks(("one", box(200, 200, 350, 350)), spacing={"target": 0.25, "context": 1.0}, file_type="mrwsi")
+        self.assertEqual(list(found), [(200, 200)])
+        target, context = found[200, 200]
+        self.assert_mask(target, ((0, 0, 99, 99), 1))
+        self.assertTrue((context[38:75, 38:75] == 1).all())
+        self.assertEqual(int(context[:37].sum() + context[76:].sum() + context[:, :37].sum() + context[:, 76:].sum()), 0)
 
 
 if __name__ == "__main__":
