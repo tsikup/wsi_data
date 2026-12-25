@@ -228,6 +228,29 @@ class TestTransformChecks(unittest.TestCase):
                 spacing = {**SPACINGS, name: 1.0}
                 Single_WSI_Dataset(file, [], SIZE, spacing, transform=compose(A.HorizontalFlip(p=1)), segmentation=True)
 
+    def test_reserved_spacing_names_are_rejected(self) -> None:
+        file = FakeFile({}, {}, True)
+        flip = compose(A.HorizontalFlip(p=1))
+        for name in ("image", "mask", "target_mask", "context_mask", "foo_mask_bar"):
+            for transform in (None, flip):
+                for segmentation in (True, False):
+                    with self.subTest(name, transform=transform is not None, segmentation=segmentation):
+                        with self.assertRaisesRegex(ValueError, f"not allowed.*{name}"):
+                            Single_WSI_Dataset(file, [], SIZE, {**SPACINGS, name: 1.0}, transform=transform,
+                                               segmentation=segmentation)
+        with self.assertRaisesRegex(ValueError, "not allowed.*image"):  # not only a missing context
+            Single_WSI_Dataset(file, [], SIZE, {"target": 0.5, "image": 2.0})
+
+    def test_other_spacing_names_are_accepted(self) -> None:
+        file = FakeFile({}, {}, True)
+        for name in ("10x", "images", "masks", "mask2", "graph", "details", 10):
+            with self.subTest(name):
+                Single_WSI_Dataset(file, [], SIZE, {**SPACINGS, name: 1.0}, segmentation=True)
+        Single_WSI_Dataset(file, [], SIZE, {**SPACINGS, "mask": None}, segmentation=True)  # None is left out
+        for name in ("image", "mask", "context_mask"):  # one resolution: the name is not used
+            with self.subTest(name):
+                self.assertEqual(Single_WSI_Dataset(file, [], SIZE, {name: 0.5}).spacing, 0.5)
+
     def test_other_transforms_need_one_image(self) -> None:
         flip = T.RandomHorizontalFlip(p=1)
         for multires, segmentation in ((True, False), (True, True), (False, True)):

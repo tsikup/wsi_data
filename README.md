@@ -127,10 +127,11 @@ as before; `tile.mask_holes` has a list of hole outlines for each of them, in th
 ## Names of spacings
 
 `create_batch_sampler(file_type="mrwsi")` needs a spacing named `target`; `Single_WSI_Dataset` with several resolutions
-needs `target` and `context`. You can add others, for example `{"target": 0.5, "context": 2.0, "10x": 1.0}`. Avoid these
-names:
+needs `target` and `context`. You can add others, for example `{"target": 0.5, "context": 2.0, "10x": 1.0}`.
 
-- `image`, `mask`, and any name ending in `_mask`: with a transform, `Single_WSI_Dataset` can mix up their tiles and masks.
+With several resolutions, `Single_WSI_Dataset` and `DatasetHDF5` now raise `ValueError` for the names `image`, `mask` and
+any name containing `_mask`. Before, they could mix up tiles and masks without an error. In `DatasetHDF5` this is about
+the keys of `data_cols`; the columns in the file can have any name.
 
 The name `details` no longer has a special meaning. Its tile was skipped, which made `create_batch_sampler` fail; now it
 is read like any other. If you use `details` in `Single_WSI_Dataset`, declare it in the transform, and add it to

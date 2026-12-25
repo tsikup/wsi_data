@@ -14,6 +14,7 @@ from torch.utils.data import Dataset
 from torchvision import transforms as T
 
 from wsi_data.datasets.h5_reader import _read_label
+from wsi_data.utils import check_resolution_names
 
 
 def _stack_labels(labels, slide_names):
@@ -456,7 +457,8 @@ class DatasetHDF5(_OpenH5File, Dataset):
         """
         :param data_dir: hdf5 folder
         :param data_name: hdf5 filename
-        :param data_cols: dictionary with h5 dataset names for images, labels
+        :param data_cols: dictionary with h5 dataset names for images, labels. With several resolutions, the keys
+            "image", "mask" and keys containing "_mask" raise ValueError; the h5 dataset names are free
         :param transform: albumentations image transform pipeline
         :param channels_last: return tensor with channels at last index
         :param segmentation: segmentation dataset
@@ -484,6 +486,8 @@ class DatasetHDF5(_OpenH5File, Dataset):
             else len(self.data_cols) > 1
         )
         self.base_key = "target" if self.multiresolution else "images"
+        if self.multiresolution:
+            check_resolution_names(self.data_cols)
 
         assert os.path.isdir(data_dir), f"Directory {data_dir} does not exist"
         assert os.path.exists(self.h5_path), f"File {self.h5_path} does not exist"

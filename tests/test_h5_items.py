@@ -1,8 +1,10 @@
 """Items and batches of the HDF5 image datasets, on synthetic 6x4 tiles."""
+import itertools
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import albumentations as A
 import h5py
 import numpy as np
 import torch
@@ -70,6 +72,41 @@ class TestItems(unittest.TestCase):
                     self.assert_images(dataset[1], resolutions, last, 1)
                     (batch,) = DataLoader(dataset, batch_size=3)
                     self.assert_images(batch, resolutions, last, slice(None))
+
+    def test_reserved_image_names_are_rejected(self) -> None:
+        for name in ("image", "mask", "target_mask", "context_mask", "foo_mask_bar"):
+            columns = {**IMAGES[2], name: "x_context"}
+            flip = A.Compose([A.HorizontalFlip(p=1)], additional_targets={"context": "image", name: "image"})
+            for labels, transform in itertools.product(
+                (None, "labels_uint8", {**MASKS[2], name: "y_context"}), (None, flip)
+            ):
+                with self.subTest(name, labels=labels, transform=transform is not None), \
+                        self.assertRaisesRegex(ValueError, f"not allowed.*{name}"):
+                    DatasetHDF5(
+                        self.data_dir,
+                        "tiles.h5",
+                        columns if labels is None else {**columns, "labels": labels},
+                        transform=transform,
+                        image_only=labels is None,
+                        segmentation=isinstance(labels, dict),
+                    )
+
+    def test_other_image_names_are_accepted(self) -> None:
+        # Only the names (keys) count, not the columns in the file.
+        with h5py.File(Path(self.data_dir) / "tiles.h5", "a") as f:
+            f["image"], f["context_mask"] = self.stored["x_context"], self.stored["y_context"]
+        for name in ("10x", "images", "masks", "mask2"):
+            with self.subTest(name):
+                columns = {"target": "x_target", name: "image",
+                           "labels": {"target": "y_target", name: "context_mask"}}
+                dataset = DatasetHDF5(self.data_dir, "tiles.h5", columns, transform=None)
+                images, masks = dataset[1]
+                dataset.h5_dataset.close()
+                self.assertEqual((list(images), list(masks)), (["target", name], ["target", name]))
+                np.testing.assert_array_equal(
+                    np.rint(images[name].numpy() * 255), np.moveaxis(self.stored["x_context"][1], -1, 0)
+                )
+                np.testing.assert_array_equal(np.squeeze(masks[name].numpy()), self.stored["y_context"][1])
 
     def test_classification(self) -> None:
         for resolutions in (1, 2):

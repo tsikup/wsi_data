@@ -6,6 +6,7 @@ import albumentations as A
 from wholeslidedata import WholeSlideAnnotation
 from wholeslidedata.annotation.types import PolygonAnnotation as WSDPolygon
 from wholeslidedata.data.files import WholeSlideAnnotationFile
+from wsi_data.utils import check_resolution_names
 from wsi_data.wholeslidedata.files import (
     MultiResWholeSlideImageFile,
     MyWholeSlideImageFile,
@@ -60,9 +61,8 @@ class Single_WSI_Dataset(Dataset):
         :param image_file: A WholeSlideImageFile object
         :param annotations: A list of WSDPolygon objects
         :param spacing: One spacing, or several by name. Several must include "target" and "context"; others can be added,
-            for example "10x". With a transform, do not use the names "image", "mask" or any name ending in "_mask":
-            tiles and masks can be mixed up without an error. If tissue_percentage or blurriness_threshold is set, it
-            needs a value for every name.
+            for example "10x". The names "image", "mask" and names containing "_mask" raise ValueError. If
+            tissue_percentage or blurriness_threshold is set, it needs a value for every name.
         :param transform: An albumentations Compose, applied to all images and masks of a tile together.
             With several resolutions it must declare the others, for example
             additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
@@ -112,6 +112,7 @@ class Single_WSI_Dataset(Dataset):
             assert isinstance(
                 self.spacing, dict
             ), "Multiresolution spacing is required to be a dictionary."
+            check_resolution_names(self.spacing)
             assert "target" in self.spacing.keys(), "Target spacing is required."
             assert "context" in self.spacing.keys(), "Context spacing is required."
 
