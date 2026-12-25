@@ -146,8 +146,8 @@ class TestSegmentation(unittest.TestCase):
             for merge in (
                 {},
                 {5: 2},
-                {0: 2, 2: 5},  # a chain: 0 becomes 5
-                {0: -1, 255: 2},  # -1 becomes 255 in uint8, then 2
+                {0: 2, 2: 5},  # 0 becomes 2, stored 2 becomes 5
+                {0: -1, 255: 2},  # -1 becomes 255 in uint8 and stays 255
             ):
                 self.write(length)
                 for dataset, keys in (
@@ -174,9 +174,33 @@ class TestSegmentation(unittest.TestCase):
         self.write(1, np.uint16, extra=300)
         dataset = self.single(merge_labels={44: 7, 7: 9})
         values, counts = dataset.get_label_distribution()["images"]
-        self.assertEqual(dataset[0][1][0, 0, 0], 9)
-        self.assertEqual((9 in values, 44 in values, 7 in values), (True, False, False))
-        self.assertEqual(counts[values == 9], 1)
+        self.assertEqual(dataset[0][1][0, 0, 0], 7)
+        self.assertEqual((7 in values, 44 in values, 9 in values), (True, False, False))
+        self.assertEqual(counts[values == 7], 1)
+
+    def test_merge_rules_use_the_stored_labels(self) -> None:
+        self.write(1)
+        stored = [0, 1, 2, 3, 4, 255]  # one label per row of 4 pixels
+        with h5py.File(Path(self.data_dir) / "tiles.h5", "a") as f:
+            f["y_target"][0] = np.repeat(np.array(stored, np.uint8)[:, None], 4, axis=1)
+            f["y_context"][0] = np.repeat(np.array(stored[::-1], np.uint8)[:, None], 4, axis=1)
+        for merge, merged, values, counts in (
+            ({1: 2, 2: 3}, [0, 2, 3, 3, 4, 255], [0, 2, 3, 4, 255], [4, 4, 8, 4, 4]),
+            ({2: 3, 1: 2}, [0, 2, 3, 3, 4, 255], [0, 2, 3, 4, 255], [4, 4, 8, 4, 4]),
+            ({1: 2, 2: 1}, [0, 2, 1, 3, 4, 255], [0, 1, 2, 3, 4, 255], [4, 4, 4, 4, 4, 4]),
+            ({0: -1, 255: 2}, [255, 1, 2, 3, 4, 2], [1, 2, 3, 4, 255], [4, 8, 4, 4, 4]),
+            ({4: 1, 3: 1}, [0, 1, 2, 1, 1, 255], [0, 1, 2, 255], [4, 12, 4, 4]),  # no label is both old and new
+            ({255: 3, -1: 4}, [0, 1, 2, 3, 4, 3], [0, 1, 2, 3, 4], [4, 4, 4, 8, 4]),  # both mean 255: the first wins
+            ({-1: 4, 255: 3}, [0, 1, 2, 3, 4, 4], [0, 1, 2, 3, 4], [4, 4, 4, 4, 8]),
+        ):
+            single, multires = self.single(merge_labels=merge), self.multires(merge_labels=merge)
+            items = {"images": single[0][1], **multires[0][1]}
+            distributions = {**single.get_label_distribution(), **multires.get_label_distribution()}
+            self.assertEqual(list(distributions), ["images", "target", "context"])
+            for key, rows in (("images", merged), ("target", merged), ("context", merged[::-1])):
+                with self.subTest(merge=merge, key=key):
+                    self.assertEqual(items[key][..., 0].tolist(), [[label] * 4 for label in rows])
+                    self.assertEqual([part.tolist() for part in distributions[key]], [values, counts])
 
     def test_mask_shared_between_resolutions_is_merged_once(self) -> None:
         self.write(1)

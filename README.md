@@ -64,6 +64,14 @@ transform = A.Compose([A.HorizontalFlip()], additional_targets={"x_target": "ima
 `DatasetHDF5` can be used in `DataLoader` workers after an item was read; every worker opens the file for
 itself. A worker started with `fork` still shares the file if your own code keeps it open with `h5py.File`.
 
+## Merging labels in `DatasetHDF5`
+
+Every rule in `merge_labels` applies to the stored labels, so the order of the rules does not matter: `{1: 2, 2: 3}`
+changes 1 to 2 and 2 to 3, and `{1: 2, 2: 1}` swaps the two labels. Older versions applied a rule to the result of the
+rule before it, so with `{1: 2, 2: 3}` label 1 became 3. Such chained rules now give other labels, without a warning.
+Other rules, such as `{4: 1, 3: 1}`, give the same labels as before. (Only if two old labels are the same as `uint8`,
+such as -1 and 255, does the order matter: the first rule is used.) Check your configs before you compare with older runs.
+
 ## Finding slides and annotations
 
 `create_batch_sampler`, `get_files` and `whole_slide_files_from_folder_factory` return files in a fixed order: by

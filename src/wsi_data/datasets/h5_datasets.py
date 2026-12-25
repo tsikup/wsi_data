@@ -461,6 +461,10 @@ class DatasetHDF5(_OpenH5File, Dataset):
         :param channels_last: return tensor with channels at last index
         :param segmentation: segmentation dataset
         :param image_only: return only images
+        :param merge_labels: segmentation only, new label for each old label, e.g. {4: 1, 3: 1}.
+            All rules apply to the stored labels (as uint8), not to the result of another rule:
+            {1: 2, 2: 3} changes 1 to 2 and 2 to 3, and {1: 2, 2: 1} swaps the two labels.
+            If two old labels are the same as uint8, such as -1 and 255, the first rule is used
         """
         self.h5_dataset = None
         self.images = None
@@ -547,10 +551,16 @@ class DatasetHDF5(_OpenH5File, Dataset):
         return values, counts[values]
 
     def _merge(self, masks):
-        """Apply merge_labels in place, one rule at a time to every mask."""
-        for old, new in self.merge_labels.items():
-            for mask in masks:
-                mask[mask == old] = new
+        """Apply merge_labels in place. Every rule looks at the labels from before the merge."""
+        if not self.merge_labels:
+            return
+        masks = list(masks)
+        # Copy all masks before the first write: resolutions can share one mask.
+        stored = [mask.clone() for mask in masks]
+        # -1 and 255 are the same uint8 label; in reverse order, the first of two such rules wins.
+        for old, new in reversed(list(self.merge_labels.items())):
+            for mask, before in zip(masks, stored):
+                mask[before == old] = new
 
     def get_item(self, i):
         return self.__getitem__(i)
@@ -793,6 +803,9 @@ class SegmentationDatasetHDF5(DatasetHDF5):
         channels_last=False,
         merge_labels: dict = {}
     ):
+        """
+        :param merge_labels: new label for each old label, see DatasetHDF5
+        """
         super(SegmentationDatasetHDF5, self).__init__(
             data_dir=data_dir,
             data_name=data_name,
