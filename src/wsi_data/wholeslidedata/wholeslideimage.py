@@ -1,7 +1,7 @@
 import warnings
 from copy import copy
 from pathlib import Path
-from typing import Any, Dict, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Tuple, Union
 
 import cv2
 import numpy as np
@@ -15,6 +15,9 @@ from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 
 from .callbacks import AnnotationMaskSampler
 from .tile import plan_tile_at_level
+
+if TYPE_CHECKING:
+    from ..tissue_segmentation import CNNTissueSegmentor
 
 
 class MultiResWholeSlideImage(WholeSlideImage):
@@ -76,6 +79,28 @@ class MultiResWholeSlideImage(WholeSlideImage):
         spacing = self.get_real_spacing(spacing)
         downsample = self.get_downsampling_from_spacing(spacing)
         return self.get_slide(spacing=spacing), spacing, downsample
+
+    def segment_tissue(self, segmentor: "CNNTissueSegmentor", spacing: float = 8.0):
+        """Find the tissue of the whole slide with a ``CNNTissueSegmentor``.
+
+        The segmentor always gets the slide at ``spacing``: the closest level that is not coarser (up to 1% is
+        accepted) is read whole and resized.
+
+        :param segmentor: made once, and used for many slides
+        :param spacing: micrometres per pixel at which the segmentor works
+        :return: ``(mask, (x, y))``: a ``uint8`` mask, 1 for tissue, and the number of level-0 pixels per mask pixel
+        """
+        fine_enough = [real for real in self.spacings if real <= spacing * 1.01]
+        if not fine_enough:
+            raise ValueError(f"The slide has no level at {spacing} or finer, only {self.spacings}")
+        real_spacing = max(fine_enough)
+        image = self.get_slide(real_spacing)
+        height, width = (max(round(length * real_spacing / spacing), 1) for length in image.shape[:2])
+        if image.shape[:2] != (height, width):
+            # Cubic, as in the tool that the first masks were made with.
+            image = cv2.resize(image, (width, height), interpolation=cv2.INTER_CUBIC)
+        full_width, full_height = self.shapes[0]
+        return segmentor.predict(image), (full_width / width, full_height / height)
 
     def get_level_from_spacing(
         self, spacing: float, return_rescaling: bool = False

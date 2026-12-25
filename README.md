@@ -86,23 +86,20 @@ now found; check the number of slides if you have such folders.
 
 `CNNTissueSegmentor` finds tissue in a small image of a whole slide with a trained U-Net. You provide the weights file;
 nothing is downloaded, and no mask is made unless you ask for one. The network has mostly been used at 8 µm per pixel.
-This example makes masks at 4 and 8 µm per pixel, to compare them:
+Slides are resized to the requested `spacing`, 8 µm per pixel by default:
 
 ```python
-import cv2
 from wsi_data.tissue_segmentation import CNNTissueSegmentor
 from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage
 
 segmentor = CNNTissueSegmentor("tissue_segmentation.pth")  # once, for all slides
 slide = MultiResWholeSlideImage("slide.svs")
-for spacing in (4, 8):
-    image, real_spacing, _ = slide.get_thumbnail(spacing)  # a nearby level, often finer; it can warn
-    size = [round(length * real_spacing / spacing) for length in image.shape[1::-1]]
-    image = cv2.resize(image, size, interpolation=cv2.INTER_CUBIC)
-    mask = segmentor.predict(image)  # uint8, 1 for tissue
-    cv2.imwrite(f"image_{spacing}.png", image[..., ::-1])
-    cv2.imwrite(f"mask_{spacing}.png", mask * 255)
+mask, (x_scale, y_scale) = slide.segment_tissue(segmentor)  # uint8, 1 for tissue; spacing=8.0 by default
 ```
+
+Multiply mask columns by `x_scale` and rows by `y_scale` to get level-0 pixels. The closest level that is not coarser is
+read in one go, so a slide with only a full-resolution level can need a lot of memory. `segmentor.predict(image)` makes
+the mask of an image that you read yourself.
 
 Pieces of tissue under `min_object_size` (2500 pixels, 0.16 mm² at 8 µm) are left out. This limit is in pixels, so it
 covers a quarter of that area at 4 µm.
