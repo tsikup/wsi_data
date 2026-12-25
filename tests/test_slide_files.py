@@ -1,5 +1,6 @@
 """Which slide and annotation files are found, and in which order. The files are empty; none is opened."""
 import copy
+import ctypes
 import json
 import os
 import pickle
@@ -33,6 +34,14 @@ NDPI = ["s1", "s2", "s10"]
 LABELS = {"tissue": 1}
 COPIES = {"pickle": lambda value: pickle.loads(pickle.dumps(value)), "deepcopy": copy.deepcopy}
 CLASSES = {"mrwsi": MultiResWholeSlideImageFile, "wsi": MyWholeSlideImageFile, "wsa": WholeSlideAnnotationFile}
+
+
+class OpenHandleBackend(SyntheticBackend):
+    """Cannot be pickled or copied while it is open, like openslide."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.handle = ctypes.pointer(ctypes.c_int())
 
 
 class Stop(Exception):
@@ -524,6 +533,77 @@ class TestTileMasks(SlideFolder):
                 _, (sample,) = duplicate(batches).batch(batch)
                 (mask,) = [mask for by_size in sample.values() for mask in by_size.values()]
                 self.assert_mask(mask, ((0, 0, 99, 99), 1), ((0, 0, 50, 50), 2))
+
+    def slide_dataset(self, wsa, spacing=0.25, **settings) -> Single_WSI_Dataset:
+        """Two tiles of 100x100 pixels; the first has the labels 1 and 2, the second only 1."""
+        file_type = "mrwsi" if isinstance(spacing, dict) else "wsi"
+        file = CLASSES[file_type]("default", self.root / "s1.tif", image_backend=OpenHandleBackend)
+        centres = [SimpleNamespace(center=(x, 250)) for x in (250, 350)]
+        return Single_WSI_Dataset(file, centres, 100, spacing, wsa=wsa, **settings)
+
+    def annotation_file(self) -> WholeSlideAnnotationFile:
+        path = self.write("s1", [("one", box(200, 200, 400, 300)), ("two", box(200, 200, 250, 250))])
+        parser = QuPathAnnotationParser(labels=self.LABELS, callbacks=(self.tiling(),))
+        return WholeSlideAnnotationFile("default", path, annotation_parser=parser)
+
+    def assert_same_items(self, items, expected) -> None:
+        for item, own in zip(items, expected, strict=True):
+            self.assertEqual(list(item), list(own))
+            for key in own:
+                self.assertEqual(list(item[key]), list(own[key]))
+                for field in own[key]:
+                    np.testing.assert_array_equal(item[key][field], own[key][field])
+
+    def test_parsed_annotations_give_the_masks_of_their_file(self) -> None:
+        file = self.annotation_file()
+        for spacing in (0.25, {"target": 0.25, "context": 0.5}):
+            with self.subTest(spacing=spacing):
+                from_file = self.slide_dataset(file, spacing, segmentation=True)
+                parsed = self.slide_dataset(file.open(), spacing, segmentation=True)
+                items = [from_file[0], from_file[1]]
+                self.assertEqual([np.unique(item["target"]["mask_array"]).tolist() for item in items], [[1, 2], [1]])
+                self.assert_same_items([parsed[0], parsed[1]], items)
+
+    def test_dataset_can_be_sent_to_workers_after_a_tile_was_read(self) -> None:
+        file = self.annotation_file()
+        cases = {
+            "file": (file, True), "parsed annotations": (file.open(), True), "no masks": (None, False),
+        }
+        for name, (wsa, segmentation) in cases.items():
+            for spacing in (0.25, {"target": 0.25, "context": 0.5}):
+                dataset = self.slide_dataset(wsa, spacing, segmentation=segmentation)
+                expected = [dataset[0], dataset[1]]
+                opened = dataset.wsi
+                # Starting workers is slow, and spawn sends the dataset by pickling, as tested below for every case.
+                for method in ("fork", "spawn") if name == "file" else ():
+                    with self.subTest(name, spacing=spacing, method=method):
+                        loader = DataLoader(dataset, batch_size=None, num_workers=1, multiprocessing_context=method)
+                        self.assert_same_items(loader, expected)
+                for method, duplicate in COPIES.items():
+                    with self.subTest(name, spacing=spacing, method=method):
+                        copied = duplicate(dataset)
+                        self.assertIsNone(copied.wsi)
+                        self.assert_same_items([copied[0], copied[1]], expected)
+                self.assertIs(dataset.wsi, opened)  # the original keeps its open slide
+
+    def test_annotations_of_the_slide_are_kept_without_wsa(self) -> None:
+        dataset = self.slide_dataset(None, segmentation=True)
+        slide = dataset.image_file.open()
+        slide.annotation = self.annotation_file().open()
+        dataset.image_file = SimpleNamespace(open=lambda: slide)
+        self.assertEqual(np.unique(dataset[0]["target"]["mask_array"]).tolist(), [1, 2])
+
+    def test_copies_use_the_annotations_that_the_open_slide_has(self) -> None:
+        other = WholeSlideAnnotation(
+            self.write("other", [("seven", box(200, 200, 400, 300))]), labels=self.LABELS, parser=QuPathAnnotationParser
+        )
+        for wsa in (self.annotation_file(), None):
+            dataset = self.slide_dataset(wsa, segmentation=True)
+            dataset.open_wsi()
+            dataset.wsi.annotation = other
+            for name, duplicate in {**COPIES, "copy": copy.copy}.items():
+                with self.subTest(name, wsa=wsa is not None):
+                    self.assertEqual(np.unique(duplicate(dataset)[0]["target"]["mask_array"]).tolist(), [7])
 
 
 if __name__ == "__main__":

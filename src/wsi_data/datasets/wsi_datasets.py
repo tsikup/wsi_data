@@ -219,7 +219,13 @@ class Single_WSI_Dataset(Dataset):
         self.wsi = self.image_file.open()
         if isinstance(self.wsa, WholeSlideAnnotationFile):
             self.wsa = self.wsa.open()
+        if self.wsa is not None:
             self.wsi.annotation = self.wsa
+
+    def __getstate__(self):
+        # An open slide cannot be pickled, as for `spawn` workers. Every copy opens the slide for itself, and
+        # gives it the annotations that the open slide has now.
+        return {**self.__dict__, "wsi": None, "wsa": getattr(self.wsi, "annotation", self.wsa)}
 
     def _apply_compose(self, o_data):
         """Apply an albumentations transform to all images and masks of one tile together."""
