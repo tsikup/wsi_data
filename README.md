@@ -118,6 +118,12 @@ resize and is rejected.
 never had any effect there. Remove them from your calls, also where arguments are passed by position; the tiles stay the
 same. `Single_WSI_Dataset` still filters tiles with both.
 
+## Holes in annotation tiles
+
+`MaskedTiledAnnotationCallback` now also keeps the holes of an annotation. `tile.mask_coordinates` has the outer outlines,
+as before; `tile.mask_holes` has a list of hole outlines for each of them, in the same order.
+`draw_relative_annotations(plot_mask=True)` no longer fills these holes, and draws `outline_color` around them too.
+
 ## Names of spacings
 
 `create_batch_sampler(file_type="mrwsi")` needs a spacing named `target`; `Single_WSI_Dataset` with several resolutions

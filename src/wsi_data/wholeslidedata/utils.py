@@ -300,6 +300,12 @@ def draw_relative_annotations(
     width=3,
     mask_only=False,
 ):
+    """
+    Draw annotations on a copy of the image, or on a black image with `mask_only`.
+
+    :param plot_mask: draw the `mask_coordinates` of tiles from MaskedTiledAnnotationCallback instead of the
+        whole tiles. What is already drawn inside their `mask_holes` stays; tiles can also lack `mask_holes`.
+    """
     if isinstance(image, np.ndarray):
         image = Image.fromarray(image)
 
@@ -330,9 +336,28 @@ def draw_relative_annotations(
                 draw.point(coord, fill=fill_color)
         elif annotation.type == "polygon":
             draw = ImageDraw.Draw(_image)
-            for coord in coordinates:
+            no_holes = [[]] * len(coordinates)
+            mask_holes = getattr(annotation, "mask_holes", no_holes) if plot_mask else no_holes
+            for coord, holes in zip(coordinates, mask_holes, strict=True):
                 # ax.plot(*list(zip(*coord)), color=color, linewidth=2)
                 xy = [tuple(_xy) for _xy in coord]
+                if holes:
+                    holes = [
+                        [tuple(_xy) for _xy in (hole - np.array(relative_bounds)) * scale]
+                        for hole in holes
+                    ]
+                    if fill_color:
+                        before = _image.copy()
+                        draw.polygon(xy, fill=fill_color)
+                        # Put back what was inside the holes.
+                        inside = Image.new("1", _image.size)
+                        for hole in holes:
+                            ImageDraw.Draw(inside).polygon(hole, fill=1)
+                        _image.paste(before, mask=inside)
+                    if outline_color or not fill_color:  # without both, Pillow uses its default colour
+                        for ring in (xy, *holes):
+                            draw.polygon(ring, outline=outline_color or None, width=width)
+                    continue
                 draw.polygon(
                     xy=xy,
                     outline=outline_color if outline_color else None,

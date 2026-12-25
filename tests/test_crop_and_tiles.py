@@ -2,11 +2,12 @@
 import unittest
 
 import numpy as np
+from PIL import Image
 from shapely import geometry
 from wholeslidedata.annotation.types import Annotation
 
 from wsi_data.wholeslidedata.callbacks import MaskedTiledAnnotationCallback
-from wsi_data.wholeslidedata.utils import crop_data
+from wsi_data.wholeslidedata.utils import crop_data, draw_relative_annotations
 
 # Shape of the data around the two cropped axes, by number of dimensions.
 AROUND = {2: ((), ()), 3: ((), (3,)), 4: ((2,), (3,)), 5: ((2, 4), (3,))}
@@ -53,9 +54,9 @@ class TestCrop(unittest.TestCase):
                 crop_data(np.zeros(shape), (2, 2))
 
 
-def tiles(coordinates, **settings) -> list:
+def tiles(coordinates, tile_size=10, **settings) -> list:
     annotation = Annotation.create(index=7, coordinates=coordinates, label={"name": "tissue", "value": 1})
-    return MaskedTiledAnnotationCallback(tile_size=10, label_names=["tissue"], **settings)([annotation])
+    return MaskedTiledAnnotationCallback(tile_size=tile_size, label_names=["tissue"], **settings)([annotation])
 
 
 class TestTiles(unittest.TestCase):
@@ -97,6 +98,167 @@ class TestTiles(unittest.TestCase):
         self.assertEqual(len(tiles(small)), 9)
         self.assertEqual(len(tiles(small, only_intersection=True)), 8)
         self.assertEqual(len(tiles(small, only_intersection=True, full_coverage=True, intersection_percentage=0.9)), 3)
+
+
+GREY, GREEN, BLUE, RED = (9, 9, 9), (0, 255, 0), (0, 0, 255), (255, 0, 0)
+
+
+def box(x1, y1, x2, y2) -> list:
+    return [(x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1)]
+
+
+def holed_tiles(outline, *holes, tile_size=100) -> list:
+    return tiles({"coordinates": outline, "holes": list(holes)}, tile_size=tile_size)
+
+
+def draw(annotations, size=100, fill_color=GREEN, outline_color=None, image=None, **settings) -> np.ndarray:
+    image = Image.new("RGB", (size, size), GREY) if image is None else image
+    return np.array(draw_relative_annotations(
+        image, annotations, plot_mask=True, fill_color=fill_color, outline_color=outline_color, **settings
+    ))
+
+
+def expected(size, *areas) -> np.ndarray:
+    """A grey image with coloured areas; both end pixels of an area belong to it, as in Pillow."""
+    image = np.full((size, size, 3), GREY, np.uint8)
+    for (x1, y1, x2, y2), color in areas:
+        image[y1:y2 + 1, x1:x2 + 1] = color
+    return image
+
+
+class TestHoles(unittest.TestCase):
+    SQUARE, HOLE = box(0, 0, 100, 100), box(30, 30, 70, 70)
+
+    def assert_holes(self, tile, expected_bounds) -> None:
+        """Bounds of the holes of every outline, in the order of the outlines."""
+        self.assertEqual(len(tile.mask_holes), len(tile.mask_coordinates))
+        self.assertEqual([[geometry.Polygon(hole).bounds for hole in holes] for holes in tile.mask_holes],
+                         expected_bounds)
+
+    def test_a_hole_inside_a_tile(self) -> None:
+        (tile,) = holed_tiles(self.SQUARE, self.HOLE)
+        self.assertEqual([geometry.Polygon(part).bounds for part in tile.mask_coordinates], [(0, 0, 100, 100)])
+        self.assert_holes(tile, [[(30, 30, 70, 70)]])
+        self.assertIsInstance(tile.mask_holes[0][0], np.ndarray)
+        found = draw([tile])
+        self.assertEqual(int((found == GREEN).all(-1).sum()), 8319)  # 100 * 100 - 41 * 41
+        np.testing.assert_array_equal(found, expected(100, ((0, 0, 99, 99), GREEN), ((30, 30, 70, 70), GREY)))
+
+    def test_a_hole_cut_by_the_tile_borders(self) -> None:
+        found = holed_tiles(self.SQUARE, self.HOLE, tile_size=50)
+        self.assertEqual(len(found), 4)
+        for tile in found:
+            self.assert_holes(tile, [[]])
+        with_holes = draw(found)
+        for tile in found:
+            del tile.mask_holes
+        np.testing.assert_array_equal(with_holes, draw(found))
+        self.assertEqual(with_holes[50, 50].tolist(), list(GREY))
+
+    def test_several_pieces_keep_their_own_holes(self) -> None:
+        # A U with arms at x 0-40 and 60-100. The first tile has both arms, not the part that joins them.
+        outline = [(0, 0), (40, 0), (40, 120), (60, 120), (60, 0), (100, 0), (100, 150), (0, 150)]
+        for holes in ([box(70, 20, 80, 30), box(70, 50, 80, 60)], [box(10, 20, 20, 30), box(70, 50, 80, 60)]):
+            with self.subTest(holes=holes):
+                tile = holed_tiles(outline, *holes)[0]
+                self.assertEqual(len(tile.mask_coordinates), 2)
+                self.assertEqual(len(tile.mask_holes), 2)
+                found = set()
+                for part, part_holes in zip(tile.mask_coordinates, tile.mask_holes):
+                    for hole in part_holes:
+                        self.assertTrue(geometry.Polygon(part).contains(geometry.Polygon(hole)))
+                        found.add(geometry.Polygon(hole).bounds)
+                self.assertEqual(found, {geometry.Polygon(hole).bounds for hole in holes})
+                np.testing.assert_array_equal(draw([tile]), expected(
+                    100, ((0, 0, 40, 99), GREEN), ((60, 0, 99, 99), GREEN),
+                    *(((*hole[0], *hole[2]), GREY) for hole in holes),
+                ))
+
+    def test_the_image_stays_visible_in_a_hole(self) -> None:
+        pixels = np.random.default_rng(0).integers(0, 200, (100, 100, 3), dtype=np.uint8)
+        found = draw(holed_tiles(self.SQUARE, self.HOLE), image=pixels)
+        wanted = np.full_like(pixels, GREEN)
+        wanted[30:71, 30:71] = pixels[30:71, 30:71]
+        np.testing.assert_array_equal(found, wanted)
+
+    def test_an_annotation_inside_a_hole_in_both_orders(self) -> None:
+        outer = holed_tiles(self.SQUARE, self.HOLE)
+        (inner,) = tiles(self.SQUARE, tile_size=100)
+        inner.mask_coordinates, inner.mask_holes = [np.array(box(40, 40, 60, 60))], [[]]
+        wanted = expected(100, ((0, 0, 99, 99), GREEN), ((30, 30, 70, 70), GREY), ((40, 40, 60, 60), GREEN))
+        for order in ([inner, *outer], [*outer, inner]):
+            np.testing.assert_array_equal(draw(order), wanted)
+
+    def test_outlines_around_holes(self) -> None:
+        found = holed_tiles(box(0, 0, 99, 99), self.HOLE)
+        for fill_color in (None, GREEN):
+            for width in (1, 3):
+                with self.subTest(fill_color=fill_color, width=width):
+                    edge = width - 1
+                    np.testing.assert_array_equal(
+                        draw(found, fill_color=fill_color, outline_color=RED, width=width),
+                        expected(
+                            100,
+                            ((0, 0, 99, 99), RED),
+                            ((1 + edge, 1 + edge, 98 - edge, 98 - edge), fill_color or GREY),
+                            ((30, 30, 70, 70), RED),
+                            ((31 + edge, 31 + edge, 69 - edge, 69 - edge), GREY),
+                        ),
+                    )
+
+    def test_without_colours_the_outlines_get_the_default_of_pillow(self) -> None:
+        found = holed_tiles(box(0, 0, 99, 99), self.HOLE)
+        white = (255, 255, 255)
+        np.testing.assert_array_equal(draw(found, fill_color=None, width=1), expected(
+            100, ((0, 0, 99, 99), white), ((1, 1, 98, 98), GREY), ((30, 30, 70, 70), white), ((31, 31, 69, 69), GREY)
+        ))
+
+    def test_other_image_modes(self) -> None:
+        found = holed_tiles(self.SQUARE, self.HOLE)
+        for mode, before, color in (("L", 9, 200), ("I;16", 300, 200), ("P", 9, 200)):
+            with self.subTest(mode):
+                wanted = np.full((100, 100), color)
+                wanted[30:71, 30:71] = before
+                image = Image.new(mode, (100, 100), before)
+                np.testing.assert_array_equal(draw(found, image=image, fill_color=color), wanted)
+        palette = Image.new("P", (100, 100), 0)
+        palette.putpalette(GREY)
+        drawn = draw_relative_annotations(palette, found, plot_mask=True, fill_color=GREEN, outline_color=None)
+        wanted = expected(100, ((0, 0, 99, 99), GREEN), ((30, 30, 70, 70), GREY))
+        np.testing.assert_array_equal(np.array(drawn.convert("RGB")), wanted)
+
+    def test_scale_and_relative_bounds(self) -> None:
+        found = holed_tiles(box(200, 300, 300, 400), box(220, 340, 260, 380))
+        np.testing.assert_array_equal(
+            draw(found, size=60, scale=0.5, relative_bounds=[190, 290]),
+            expected(60, ((5, 5, 55, 55), GREEN), ((15, 25, 35, 45), GREY)),
+        )
+
+    def test_tiles_without_holes(self) -> None:
+        (tile,) = tiles(box(0, 0, 80, 80), tile_size=100)
+        self.assert_holes(tile, [[]])
+        (touching,) = [t for t in tiles(TestTiles.TRIANGLE) if not t.mask_coordinates]
+        self.assertEqual(touching.mask_holes, [])
+        wanted = expected(100, ((0, 0, 80, 80), BLUE), ((3, 3, 77, 77), GREEN))
+        np.testing.assert_array_equal(draw([tile], outline_color=BLUE, width=3), wanted)
+
+    def test_mask_coordinates_without_mask_holes(self) -> None:
+        (tile,) = tiles(self.SQUARE, tile_size=100)
+        vars(tile).pop("mask_holes", None)
+        np.testing.assert_array_equal(draw([tile]), expected(100, ((0, 0, 99, 99), GREEN)))
+
+    def test_mask_holes_of_another_length_are_an_error(self) -> None:
+        (tile,) = tiles(self.SQUARE, tile_size=100)
+        for holes in ([], [[], []]):
+            tile.mask_holes = holes
+            with self.subTest(holes=holes), self.assertRaises(ValueError):
+                draw([tile])
+
+    def test_the_whole_tile_is_drawn_without_plot_mask(self) -> None:
+        found = draw_relative_annotations(
+            Image.new("RGB", (100, 100), GREY), holed_tiles(self.SQUARE, self.HOLE), fill_color=GREEN, outline_color=None
+        )
+        np.testing.assert_array_equal(np.array(found), expected(100, ((0, 0, 99, 99), GREEN)))
 
 
 if __name__ == "__main__":
