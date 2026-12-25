@@ -5,6 +5,7 @@ import pickle
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 import albumentations as A
 import cv2
@@ -15,7 +16,7 @@ from torch.utils.data import DataLoader, Dataset
 from wsi_data.datasets.h5_datasets import DatasetHDF5, Single_H5_Image_Dataset
 
 IMAGES = ["x_context", "x_target"]
-MARK = 12345  # a position that HDF5 never leaves a file at by itself
+PARENT_MARK, WORKER_MARK = 12345, 54321  # positions that HDF5 never leaves a file at by itself
 
 
 def setUpModule() -> None:
@@ -34,20 +35,45 @@ def position(dataset, new=None) -> int:
     return os.lseek(fd, 0, os.SEEK_CUR) if new is None else os.lseek(fd, new, os.SEEK_SET)
 
 
+def image_bytes(item) -> bytes:
+    # Bytes, because workers that send tensors take 5 s each to stop on macOS.
+    return np.asarray(item["x_target"] if isinstance(item, dict) else item).tobytes()
+
+
 class InWorker(Dataset):
-    """Reads an item and reports the process and whether it shares the parent's open file."""
+    """Reads an item and leaves the open file at WORKER_MARK. Returns the process and the image."""
 
     def __init__(self, dataset) -> None:
         self.dataset = dataset
+        self.before = None
 
     def __len__(self) -> int:
         return len(self.dataset)
 
     def __getitem__(self, i):
-        item = self.dataset[i]
-        image = item["x_target"] if isinstance(item, dict) else item
-        # Bytes, because workers that send tensors take 5 s each to stop on macOS.
-        return os.getpid(), position(self.dataset) == MARK, np.asarray(image).tobytes()
+        if self.before is not None:  # HDF5 may continue where it stopped, without looking
+            position(self.dataset, self.before)
+        image = image_bytes(self.dataset[i])
+        self.before = position(self.dataset)
+        position(self.dataset, WORKER_MARK)
+        return os.getpid(), image
+
+
+def run_workers(dataset, open_datasets, workers=2, method="fork") -> tuple:
+    """
+    Read all items in workers. Returns the processes, the images, and for each open dataset whether a
+    worker shared its file. The workers move their own files, so this does not depend on how HDF5 reads.
+    """
+    before = [position(opened) for opened in open_datasets]
+    for opened in open_datasets:
+        position(opened, PARENT_MARK)
+    loader = DataLoader(InWorker(dataset), batch_size=None, collate_fn=list, num_workers=workers,
+                        multiprocessing_context=method)
+    processes, images = zip(*loader)
+    shared = [position(opened) != PARENT_MARK for opened in open_datasets]
+    for opened, old in zip(open_datasets, before):
+        position(opened, old)
+    return processes, list(images), shared
 
 
 class ImageFiles(unittest.TestCase):
@@ -174,31 +200,44 @@ class TestOpenFiles(ImageFiles):
             for method in ("fork", "spawn"):
                 with self.subTest(dataset=kind, method=method):
                     dataset = getattr(self, kind)()
-                    in_worker = InWorker(dataset)
-                    expected = [in_worker[i][2] for i in range(4)]
-                    position(dataset, MARK)
-                    loader = DataLoader(in_worker, batch_size=None, collate_fn=list, num_workers=2,
-                                        multiprocessing_context=method)
-                    processes, shared, images = zip(*loader)
-                    self.assertEqual(list(images), expected)
+                    expected = [image_bytes(dataset[i]) for i in range(4)]
+                    processes, images, shared = run_workers(dataset, [dataset], method=method)
+                    self.assertEqual(images, expected)
                     self.assertEqual(len({*processes, os.getpid()}), 3)
-                    self.assertEqual(shared, (False,) * 4)
+                    self.assertEqual(shared, [False])
                     self.assertTrue(dataset.h5_dataset)  # still open here
-                    self.assertEqual([in_worker[i][2] for i in range(4)], expected)
+                    self.assertEqual([image_bytes(dataset[i]) for i in range(4)], expected)
 
     def test_a_file_opened_by_another_dataset(self) -> None:
         for used_before in (False, True):
             with self.subTest(used_before=used_before):
                 other, dataset = self.single(), self.base()
                 other[0]
-                position(other, MARK)
+                open_datasets = [other]
                 if used_before:
                     dataset[0]
-                    position(dataset, MARK)
-                loader = DataLoader(InWorker(dataset), batch_size=None, collate_fn=list, num_workers=2,
-                                    multiprocessing_context="fork")
-                self.assertEqual([shared for _, shared, _ in loader], [False] * 4)
+                    open_datasets.append(dataset)
+                shared = run_workers(dataset, open_datasets)[2]
+                self.assertEqual(shared, [False] * len(open_datasets))
                 self.assert_item(other[1], 1, IMAGES)
+
+    def test_a_shared_file_is_noticed(self) -> None:
+        """Checks run_workers itself, also for HDF5 builds that move the position when they read."""
+        read = DatasetHDF5.__getitem__
+
+        def read_and_move(dataset, i):
+            item = read(dataset, i)
+            position(dataset, 7)
+            return item
+
+        for reading in (read, read_and_move):
+            for workers in (1, 2):
+                with self.subTest(reading=reading.__name__, workers=workers):
+                    dataset = self.base()
+                    dataset[0]
+                    with mock.patch.object(DatasetHDF5, "__getitem__", reading), \
+                            mock.patch.object(DatasetHDF5, "_ensure_open"):  # keep the file of the parent
+                        self.assertEqual(run_workers(dataset, [dataset], workers)[2], [True])
 
 
 if __name__ == "__main__":
