@@ -400,6 +400,16 @@ class TestTileMasks(SlideFolder):
         only_select = SimpleNamespace(select_annotations=annotations.select_annotations)
         self.assert_mask(AnnotationMaskSampler().sample(only_select, (250, 250), (100, 100), 1), ((0, 0, 99, 99), 1))
 
+    def test_capitals_in_label_names_do_not_matter(self) -> None:
+        self.write("s1", [("One", box(200, 200, 400, 400)), ("two", box(500, 200, 600, 400))])
+        found = []
+        for labels in ({"one": 1, "two": 2}, {"One": 1, "TWO": 2}):
+            with self.subTest(labels):
+                _, (file,) = utils.get_files(annotations_dir=self.root, labels=labels, tile_size=100)
+                found.append([(tile.label.value, tuple(tile.bounds)) for tile in file.open().annotations])
+                self.assertEqual(len(found[-1]), 6)
+        self.assertEqual(found[0], found[1])
+
     def test_order_of_the_tiles(self) -> None:
         files = {
             "s2": [("two", box(200, 200, 300, 400)), ("one", box(200, 200, 400, 300))],

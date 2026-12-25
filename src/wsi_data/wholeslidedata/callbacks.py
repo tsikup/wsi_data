@@ -65,7 +65,7 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
         self._overlap = int(overlap * ratio)
         self._full_coverage = full_coverage
         self._only_intersection = only_intersection
-        self._label_names = label_names
+        self._label_names = [str(name).lower() for name in label_names]  # the names of annotations are lower case too
         self._intersection_percentage = intersection_percentage
 
     def __call__(self, annotations: List[Annotation]):
