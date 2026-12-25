@@ -16,7 +16,6 @@ from wholeslidedata.samplers.annotationsampler import OrderedAnnotationSampler
 from wholeslidedata.samplers.batchsampler import BatchSampler
 from wholeslidedata.samplers.batchshape import BatchShape
 from wholeslidedata.samplers.pointsampler import CenterPointSampler
-from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.dataset import MultiResWholeSlideDataSet
 from wsi_data.wholeslidedata.files import (
@@ -24,6 +23,7 @@ from wsi_data.wholeslidedata.files import (
     MyWholeSlideImageFile,
 )
 
+from .parser import QuPathAnnotationParser
 from .samplers import (
     BatchOneTimeReferenceSampler,
     MultiResPatchSampler,

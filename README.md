@@ -82,6 +82,21 @@ Texts to look for or leave out, such as `mask` for slides and `tif` for annotati
 Older versions compared the whole path, so slides in a folder such as `masks/` were left out without a warning. They are
 now found; check the number of slides if you have such folders.
 
+## Unclosed outlines in QuPath files
+
+QuPath can save an outline without closing it, for example one drawn with the line tool. In older versions it became a
+single point without a warning and gave no tiles, or the file could not be read, depending on the installed
+`wholeslidedata`. The outline is now closed, which can add training tiles, and a warning gives the number of such
+outlines in the file. Everything inside is used, also places that the line goes around twice; an outline that crosses
+itself can give several areas. An outline without an area, such as one with only two points, is left out, and the warning
+counts these too.
+
+If you create a parser yourself, use the one of this package; the one of `wholeslidedata` stops with an error:
+
+```python
+from wsi_data.wholeslidedata.parser import QuPathAnnotationParser
+```
+
 ## Tissue mask with a CNN
 
 `CNNTissueSegmentor` finds tissue in a small image of a whole slide with a trained U-Net. You provide the weights file;

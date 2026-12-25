@@ -11,9 +11,9 @@ from wholeslidedata.annotation import utils as annotation_utils
 from wholeslidedata.image.backend import WholeSlideImageBackend
 from wholeslidedata.image.spacings import take_closest_level
 from wholeslidedata.image.wholeslideimage import WholeSlideImage
-from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 
 from .callbacks import AnnotationMaskSampler
+from .parser import QuPathAnnotationParser
 from .tile import plan_tile_at_level
 
 if TYPE_CHECKING:
