@@ -1,4 +1,4 @@
-# S01 on CPython 3.11.15, macOS 26.7.3 ARM64. Not a cross-platform lock.
+# One tested environment: CPython 3.11.15, macOS ARM64. Not a cross-platform lock. See docs/development.md.
 # Git revisions for the two version pins below are in pyproject.toml and wheel metadata.
 albucore==0.0.24
 albumentations==2.0.8
