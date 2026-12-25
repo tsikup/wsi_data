@@ -1,3 +1,4 @@
+import copyreg
 from copy import copy
 from typing import List
 
@@ -7,6 +8,15 @@ from wholeslidedata.annotation.callbacks import AnnotationCallback
 from wholeslidedata.annotation.selector import AnnotationSelector
 from wholeslidedata.annotation.types import Annotation
 from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
+
+
+def _rebuild_selector(selector):
+    return AnnotationSelector, (selector._annotations, selector._sorters)
+
+
+# The spatial index (rtree) of a selector loses its entries when pickled or deep-copied, as for `spawn` workers.
+# The copy then found no annotations, and masks were 0 everywhere. This makes every copy build its own index.
+copyreg.pickle(AnnotationSelector, _rebuild_selector)
 
 
 def _polygons(shape):

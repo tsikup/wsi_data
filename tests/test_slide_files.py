@@ -1,6 +1,8 @@
 """Which slide and annotation files are found, and in which order. The files are empty; none is opened."""
+import copy
 import json
 import os
+import pickle
 import subprocess
 import sys
 import unittest
@@ -11,6 +13,7 @@ from unittest import mock
 
 import numpy as np
 from shapely import geometry
+from torch.utils.data import DataLoader
 from wholeslidedata import WholeSlideAnnotation
 from wholeslidedata.annotation.callbacks import OffsetAnnotationCallback
 from wholeslidedata.data.dataset import fix_annotation_offsets
@@ -18,6 +21,7 @@ from wholeslidedata.data.files import WholeSlideAnnotationFile, WholeSlideImageF
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 
 from test_wholeslideimage import SyntheticBackend
+from wsi_data.datasets.wsi_datasets import Single_WSI_Dataset
 from wsi_data.wholeslidedata import utils
 from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
@@ -27,6 +31,7 @@ from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage, MyW
 SLIDES = ["s1.tif", "s02.tif", "s2.tif", "s10.tif", "s3.svs", "s1.ndpi", "s2.ndpi", "s10.ndpi"]
 NDPI = ["s1", "s2", "s10"]
 LABELS = {"tissue": 1}
+COPIES = {"pickle": lambda value: pickle.loads(pickle.dumps(value)), "deepcopy": copy.deepcopy}
 CLASSES = {"mrwsi": MultiResWholeSlideImageFile, "wsi": MyWholeSlideImageFile, "wsa": WholeSlideAnnotationFile}
 
 
@@ -460,6 +465,65 @@ class TestTileMasks(SlideFolder):
         self.assert_mask(target, ((0, 0, 99, 99), 1))
         self.assertTrue((context[38:75, 38:75] == 1).all())
         self.assertEqual(int(context[:37].sum() + context[76:].sum() + context[:, :37].sum() + context[:, 76:].sum()), 0)
+
+    def test_copied_annotations_give_the_same_masks(self) -> None:
+        path = self.write("s1", [("one", box(200, 200, 300, 300)), ("two", box(200, 200, 250, 250))])
+        for callbacks in ((), (self.tiling(),)):
+            for used_before in (False, True):
+                for name, duplicate in COPIES.items():
+                    with self.subTest(name, tiled=bool(callbacks), used_before=used_before):
+                        parser = QuPathAnnotationParser(labels=self.LABELS, callbacks=callbacks)
+                        annotations = WholeSlideAnnotation(path, parser=parser)
+                        if used_before:
+                            AnnotationMaskSampler().sample(annotations, (250, 250), (100, 100), 1)
+                        copied = duplicate(duplicate(annotations))
+                        mask = AnnotationMaskSampler().sample(copied, (250, 250), (100, 100), 1)
+                        self.assert_mask(mask, ((0, 0, 99, 99), 1), ((0, 0, 50, 50), 2))
+
+    def test_copied_annotations_select_their_own_annotations(self) -> None:
+        shapes = [("two", box(200, 200, 250, 250)), ("one", box(200, 200, 300, 300)), ("one", box(600, 600, 700, 700))]
+        annotations = WholeSlideAnnotation(self.write("s1", shapes), labels=self.LABELS, parser=QuPathAnnotationParser)
+        areas = {(250, 250, 100, 100): 2, (650, 650, 20, 20): 1, (450, 450, 900, 900): 3, (900, 900, 10, 10): 0}
+        for name, duplicate in COPIES.items():
+            with self.subTest(name):
+                copied = duplicate(annotations)
+                for area, count in areas.items():
+                    selected = copied.select_annotations(*area)
+                    self.assertEqual(len(selected), count)
+                    self.assertEqual(
+                        [a.index for a in selected], [a.index for a in annotations.select_annotations(*area)]
+                    )
+                    self.assertTrue(all(any(a is own for own in copied.annotations) for a in selected))
+
+    def test_workers_give_the_masks_of_the_main_process(self) -> None:
+        path = self.write("s1", [("one", box(200, 200, 400, 300)), ("two", box(200, 200, 250, 250))])
+        parser = QuPathAnnotationParser(labels=self.LABELS, callbacks=(self.tiling(),))
+        annotation_file = WholeSlideAnnotationFile("default", path, annotation_parser=parser)
+        for file_type, spacing in (("wsi", 0.25), ("mrwsi", {"target": 0.25, "context": 0.5})):
+            dataset = Single_WSI_Dataset(
+                CLASSES[file_type]("default", self.root / "s1.tif", image_backend=SyntheticBackend),
+                annotation_file.open().annotations, 100, spacing, segmentation=True, wsa=annotation_file,
+            )
+            expected = [dataset[i] for i in range(len(dataset))]  # opens the slide and its annotations
+            self.assertEqual(len(expected), 2)
+            self.assertEqual(np.unique(expected[0]["target"]["mask_array"]).tolist(), [1, 2])
+            for method in ("fork", "spawn"):
+                with self.subTest(file_type, method=method):
+                    loader = DataLoader(dataset, batch_size=None, num_workers=1, multiprocessing_context=method)
+                    for item, own in zip(loader, expected, strict=True):
+                        for key in own:
+                            np.testing.assert_array_equal(item[key]["mask_array"], own[key]["mask_array"])
+
+    def test_copied_batch_sampler_gives_the_same_masks(self) -> None:
+        shapes = [("one", box(200, 200, 300, 300)), ("two", box(200, 200, 250, 250))]
+        batches, references = self.samplers({"s1": shapes}, (self.tiling(),))
+        batch = references.batch()
+        batches.batch(batch)  # opens the slide and its annotations
+        for name, duplicate in COPIES.items():
+            with self.subTest(name):
+                _, (sample,) = duplicate(batches).batch(batch)
+                (mask,) = [mask for by_size in sample.values() for mask in by_size.values()]
+                self.assert_mask(mask, ((0, 0, 99, 99), 1), ((0, 0, 50, 50), 2))
 
 
 if __name__ == "__main__":
