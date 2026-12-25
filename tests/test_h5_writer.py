@@ -73,6 +73,97 @@ class TestWriteHdf5(unittest.TestCase):
                 np.testing.assert_array_equal(ds[...], values)
                 self.assertEqual(set(h5f.attrs.keys()), set())
 
+    def test_writes_same_file_as_hand_built_legacy_layout(self) -> None:
+        from wsi_data.datasets.h5_writer import write_hdf5
+
+        datasets = {
+            "x_target": np.arange(24, dtype=np.uint8).reshape(2, 2, 2, 3),
+            "y_target": np.arange(8, dtype=np.uint8).reshape(2, 2, 2),
+            "embeddings_model_target": np.arange(6, dtype=np.float32).reshape(2, 3),
+            "coords_x": np.array([[512], [128]], dtype=np.uint64),
+            "coords_y": np.array([[768], [64]], dtype=np.uint64),
+            "labels/target": np.array([1], dtype=np.uint8),
+        }
+        spacing = np.float64(0.5)
+
+        with TemporaryDirectory() as tmpdir:
+            expected_path = Path(tmpdir) / "expected.h5"
+            actual_path = Path(tmpdir) / "actual.h5"
+
+            with h5py.File(expected_path, "w") as h5f:
+                for name in (
+                    "x_target",
+                    "y_target",
+                    "embeddings_model_target",
+                    "coords_x",
+                    "coords_y",
+                ):
+                    h5f.create_dataset(name, data=datasets[name])
+                h5f.create_group("labels").create_dataset(
+                    "target", data=datasets["labels/target"]
+                )
+                h5f.attrs["spacing_target"] = spacing
+
+            write_hdf5(
+                actual_path,
+                datasets=datasets,
+                attrs={"spacing_target": spacing},
+            )
+
+            with (
+                h5py.File(expected_path, "r") as expected_h5,
+                h5py.File(actual_path, "r") as actual_h5,
+            ):
+                expected_names: list[str] = []
+                actual_names: list[str] = []
+                expected_h5.visit(expected_names.append)
+                actual_h5.visit(actual_names.append)
+                self.assertEqual(actual_names, expected_names)
+
+                for name in datasets:
+                    expected_ds = expected_h5[name]
+                    actual_ds = actual_h5[name]
+                    self.assertEqual(actual_ds.dtype, expected_ds.dtype)
+                    self.assertEqual(actual_ds.shape, expected_ds.shape)
+                    np.testing.assert_array_equal(actual_ds[...], expected_ds[...])
+
+                self.assertEqual(set(actual_h5.attrs), set(expected_h5.attrs))
+                actual_spacing = actual_h5.attrs["spacing_target"]
+                self.assertEqual(actual_spacing.dtype, spacing.dtype)
+                self.assertEqual(actual_spacing.shape, ())
+                self.assertEqual(actual_spacing, spacing)
+
+    def test_unlabeled_layout_stores_no_label_or_placeholder(self) -> None:
+        from wsi_data.datasets.h5_reader import _read_label
+        from wsi_data.datasets.h5_writer import write_hdf5
+
+        datasets = {
+            "x_target": np.arange(24, dtype=np.uint8).reshape(2, 2, 2, 3),
+            "embeddings_model_target": np.arange(6, dtype=np.float32).reshape(2, 3),
+            "coords_x": np.array([[512], [128]], dtype=np.uint64),
+            "coords_y": np.array([[768], [64]], dtype=np.uint64),
+        }
+
+        with TemporaryDirectory() as tmpdir:
+            out_path = Path(tmpdir) / "unlabeled.h5"
+
+            write_hdf5(
+                out_path,
+                datasets=datasets,
+                attrs={"spacing_target": np.float64(0.5)},
+            )
+
+            with h5py.File(out_path, "r") as h5f:
+                names: list[str] = []
+                h5f.visit(names.append)
+                self.assertEqual(set(names), set(datasets))
+                self.assertEqual(set(h5f.attrs), {"spacing_target"})
+                self.assertIsNone(
+                    _read_label(h5f, "labels/target", require_label=False)
+                )
+                with self.assertRaises(KeyError):
+                    _read_label(h5f, "labels/target", require_label=True)
+
     def test_existing_destination_raises_and_leaves_bytes_unchanged(self) -> None:
         from wsi_data.datasets.h5_writer import write_hdf5
 
