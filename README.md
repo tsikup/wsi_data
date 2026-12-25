@@ -123,6 +123,8 @@ same. `Single_WSI_Dataset` still filters tiles with both.
 `MaskedTiledAnnotationCallback` now also keeps the holes of an annotation. `tile.mask_coordinates` has the outer outlines,
 as before; `tile.mask_holes` has a list of hole outlines for each of them, in the same order.
 `draw_relative_annotations(plot_mask=True)` no longer fills these holes, and draws `outline_color` around them too.
+Tiles outside the annotation or completely inside a hole have empty lists; drawing them used to fail with a `TypeError`.
+Before, `mask_coordinates` had one empty outline for them, so check that the list is not empty before using its first item.
 
 ## Names of spacings
 

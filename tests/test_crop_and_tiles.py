@@ -242,6 +242,21 @@ class TestHoles(unittest.TestCase):
         wanted = expected(100, ((0, 0, 80, 80), BLUE), ((3, 3, 77, 77), GREEN))
         np.testing.assert_array_equal(draw([tile], outline_color=BLUE, width=3), wanted)
 
+    def test_tiles_without_area_have_no_outlines(self) -> None:
+        triangle = [(0, 0), (30, 0), (0, 30)]  # one tile is outside, two only touch the border
+        cases = {
+            "outside": (tiles(triangle), [(10, 20, 20, 30), (20, 10, 30, 20), (20, 20, 30, 30)]),
+            "in the hole": (holed_tiles(self.SQUARE, self.HOLE, tile_size=10),
+                            [(x, y, x + 10, y + 10) for x in (30, 40, 50, 60) for y in (30, 40, 50, 60)]),
+        }
+        for name, (found, wanted) in cases.items():
+            with self.subTest(name):
+                empty = [tile for tile in found if not tile.mask_coordinates]
+                self.assertEqual([tuple(tile.bounds) for tile in empty], wanted)
+                self.assertEqual([tile.mask_holes for tile in empty], [[]] * len(empty))
+                np.testing.assert_array_equal(draw(empty, outline_color=RED), expected(100))
+                draw(found)
+
     def test_mask_coordinates_without_mask_holes(self) -> None:
         (tile,) = tiles(self.SQUARE, tile_size=100)
         vars(tile).pop("mask_holes", None)

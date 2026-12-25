@@ -6,9 +6,9 @@ from wholeslidedata.annotation.types import Annotation
 
 
 def _polygons(shape):
-    """The polygons in a shape; its points and lines have no area and are left out."""
+    """The polygons in a shape. Points, lines and empty polygons have no area and are left out."""
     if shape.geom_type == "Polygon":
-        return [shape]
+        return [] if shape.is_empty else [shape]
     return [polygon for part in getattr(shape, "geoms", ()) for polygon in _polygons(part)]
 
 
@@ -17,7 +17,8 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
     Replaces an annotation by the tiles that cover its bounding box. Each tile keeps its parts of the
     annotation in `mask_coordinates`, a list of outer outlines. `mask_holes` has one entry for each outline,
     in the same order: a list with the outlines of its holes, empty if it has none. A hole cut by the border
-    of a tile is part of the outer outline there, not a hole.
+    of a tile is part of the outer outline there, not a hole. Both lists are empty for a tile outside the
+    annotation or completely inside a hole.
 
     :param full_coverage: keep only tiles covered by at least `intersection_percentage` (0 to 1)
     :param only_intersection: leave out tiles that do not meet the annotation. The others stay full
