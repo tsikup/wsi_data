@@ -104,7 +104,10 @@ covers a quarter of that area at 4 µm.
 a finer level and resized if the slide has no level close to `spacing`; without a finer level it is an error.
 If you pass `image_files` with `"wsi"`, use `MyWholeSlideImageFile`; the `WholeSlideImageFile` of `wholeslidedata` cannot
 resize and is rejected.
-`tissue_percentage` and `blurriness_threshold` have no effect in `create_batch_sampler`, for both types.
+
+`create_batch_sampler` and `MultiResPatchSampler` no longer accept `tissue_percentage` and `blurriness_threshold`, which
+never had any effect there. Remove them from your calls, also where arguments are passed by position; the tiles stay the
+same. `Single_WSI_Dataset` still filters tiles with both.
 
 ## Transforms in `Single_WSI_Dataset`
 

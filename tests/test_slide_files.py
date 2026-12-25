@@ -174,7 +174,6 @@ class TestDefaultSpacing(SlideFolder):
             annotation_files=[WholeSlideAnnotationFile("default", path, annotation_parser=QuPathAnnotationParser(labels=LABELS))],
             file_type=file_type,
             tile_size=64,
-            tissue_percentage=None,
             labels=LABELS,
             **settings,
         )

@@ -56,10 +56,8 @@ def create_batch_sampler(
     ann_extension=".geojson",
     file_type: str = "mrwsi",
     tile_size: int = 512,
-    tissue_percentage: float = 0.5,
     stride_overlap_percentage: float = 0.0,
     intersection_percentage: float = 1.0,
-    blurriness_threshold: Dict[str, int] = None,
     batch_size: int = 1,
     labels: Union[Dict[str, int], None] = None,
     spacing: Union[Dict[str, float], float, None] = None,
@@ -74,9 +72,6 @@ def create_batch_sampler(
 
     if spacing is None:
         spacing = dict(target=0.5, context=2.0) if file_type == "mrwsi" else 0.5
-
-    if blurriness_threshold is None:
-        blurriness_threshold = dict(target=None, context=None)
 
     if file_type == "wsi":
         assert isinstance(
@@ -173,12 +168,7 @@ def create_batch_sampler(
 
     if file_type == "mrwsi":
         sample_sampler = MultiResSampleSampler(
-            patch_sampler=MultiResPatchSampler(
-                center=True,
-                relative=False,
-                tissue_percentage=tissue_percentage,
-                blurriness_threshold=blurriness_threshold,
-            ),
+            patch_sampler=MultiResPatchSampler(center=True, relative=False),
             patch_label_sampler=SegmentationPatchLabelSampler(),
             batch_shape=batch_shape,
         )

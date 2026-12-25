@@ -15,17 +15,9 @@ from .files import MultiResWholeSlideImageFile
 
 
 class MultiResPatchSampler:
-    def __init__(
-        self,
-        center=True,
-        relative=False,
-        tissue_percentage=0.5,
-        blurriness_threshold=500,
-    ):
+    def __init__(self, center=True, relative=False):
         self._center = center
         self._relative = relative
-        self.tissue_percentage = tissue_percentage
-        self.blurriness_threshold = blurriness_threshold
 
     def sample(
         self,
