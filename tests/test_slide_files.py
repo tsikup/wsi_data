@@ -160,15 +160,15 @@ class TestFileTypes(SlideFolder):
 
 class TestDefaultSpacing(SlideFolder):
     def first_batch(self, file_type, **settings):
-        """Read one batch of a slide with levels at 0.25, 0.5, 1 and 2, and one square annotation."""
-        corners = [[200, 200], [800, 200], [800, 800], [200, 800], [200, 200]]
-        square = {
+        """Read one batch of a slide with levels at 0.25, 0.5, 1 and 2, and one square without its lower right corner."""
+        corners = [[200, 200], [800, 200], [800, 260], [260, 800], [200, 800], [200, 200]]
+        annotation = {
             "type": "Feature",
             "geometry": {"type": "Polygon", "coordinates": [corners]},
             "properties": {"classification": {"name": "tissue"}},
         }
         path = self.root / "s1.geojson"
-        path.write_text(json.dumps([square]))
+        path.write_text(json.dumps([annotation]))
         batches, references, shape = utils.create_batch_sampler(
             image_files=[CLASSES[file_type]("default", self.root / "s1.tif", image_backend=SyntheticBackend)],
             annotation_files=[WholeSlideAnnotationFile("default", path, annotation_parser=QuPathAnnotationParser(labels=LABELS))],
@@ -179,9 +179,14 @@ class TestDefaultSpacing(SlideFolder):
             **settings,
         )
         SyntheticBackend.reads = []
+        batch = batches.batch(references.batch())
+        asked = settings.get("spacing", {"target": 0.5, "context": 2.0} if file_type == "mrwsi" else 0.5)
+        keys = list(asked.items()) if file_type == "mrwsi" else [asked]
+        for samples in batch:
+            self.assertEqual([list(sample) for sample in samples], [keys])
         images_and_masks = [
             tile
-            for samples in batches.batch(references.batch())
+            for samples in batch
             for sample in samples
             for by_size in sample.values()
             for tile in by_size.values()
@@ -202,6 +207,29 @@ class TestDefaultSpacing(SlideFolder):
                 self.assertEqual(default[1:], given[1:])
                 for tile, other in zip(default[0], given[0], strict=True):
                     np.testing.assert_array_equal(tile, other)
+
+    def test_one_resolution_rejects_slides_that_cannot_resize(self) -> None:
+        with mock.patch.dict(CLASSES, wsi=WholeSlideImageFile), self.assertRaisesRegex(TypeError, "MyWholeSlideImageFile"):
+            self.first_batch("wsi")
+        with mock.patch.dict(CLASSES, wsi=MultiResWholeSlideImageFile):
+            self.first_batch("wsi", spacing=0.75)
+
+    def test_one_resolution_gives_the_target_tile_of_several(self) -> None:
+        for spacing, read in ((0.5, 64), (0.75, 96), (1.5, 96), (2.0, 64)):
+            with self.subTest(spacing):
+                (image, mask), reads, _ = self.first_batch("wsi", spacing=spacing)
+                self.assertEqual([size[2:4] for size in reads], [(read, read)])
+                self.assertEqual((image.shape, mask.shape), ((64, 64, 3), (64, 64)))
+                both, _, _ = self.first_batch("mrwsi", spacing={"target": spacing, "context": 2.0})
+                np.testing.assert_array_equal(image, both[0])
+                np.testing.assert_array_equal(mask, both[2])
+                # The corner is cut off along x + y = 1060 at level 0; pixels on that line can go either way.
+                left, top = reads[0][:2]
+                centres = (np.arange(64) + 0.5) * spacing / 0.25
+                position = (left + centres)[None, :] + (top + centres)[:, None]
+                self.assertTrue((mask[position < 1050] == 1).all())
+                self.assertTrue((mask[position > 1070] == 0).all())
+                self.assertEqual(set(np.unique(mask)), {0, 1})
 
 
 if __name__ == "__main__":

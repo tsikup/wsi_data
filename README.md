@@ -100,10 +100,11 @@ covers a quarter of that area at 4 µm.
 
 ## One resolution in `create_batch_sampler`
 
-`create_batch_sampler(file_type="wsi")` now works; without `spacing` it uses 0.5. Unlike `"mrwsi"`, it does not resize:
-if a slide has no level close to `spacing`, the tiles come from another level, with only a warning. For example, tiles
-asked at 0.5 from a slide with levels 0.25 and 1 are read at 0.25. It also ignores `tissue_percentage` and
-`blurriness_threshold`.
+`create_batch_sampler(file_type="wsi")` now works; without `spacing` it uses 0.5. As with `"mrwsi"`, a tile is read from
+a finer level and resized if the slide has no level close to `spacing`; without a finer level it is an error.
+If you pass `image_files` with `"wsi"`, use `MyWholeSlideImageFile`; the `WholeSlideImageFile` of `wholeslidedata` cannot
+resize and is rejected.
+`tissue_percentage` and `blurriness_threshold` have no effect in `create_batch_sampler`, for both types.
 
 ## Transforms in `Single_WSI_Dataset`
 

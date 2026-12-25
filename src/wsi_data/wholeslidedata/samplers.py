@@ -56,6 +56,8 @@ class MultiResPatchSampler:
             center=self._center,
             relative=self._relative,
         )
+        if not isinstance(patch, dict):  # MyWholeSlideImage returns the tile itself
+            patch = {key: patch for key in pixel_spacings}
 
         ratio = dict()
         read_sizes = dict()
@@ -177,6 +179,18 @@ class MultiResSampleSampler(SampleSampler):
                 patch, mask = callback(patch, mask)
 
         return patch, mask
+
+
+class SingleResSampleSampler(MultiResSampleSampler):
+    """Tiles and labels of one resolution, resized to the asked spacing like those of several resolutions."""
+
+    # Keyed by spacing alone, not by (name, spacing).
+    sample = SampleSampler.sample
+    _init_samples = SampleSampler._init_samples
+
+    def _sample(self, point, wsi, wsa, patch_shape, pixel_spacing):
+        patch, label = super()._sample(point, wsi, wsa, patch_shape, {"target": pixel_spacing})
+        return patch["target"], label["target"]
 
 
 class RandomOneTimeAnnotationSampler(AnnotationSampler):

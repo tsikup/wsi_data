@@ -16,9 +16,7 @@ from wholeslidedata.samplers.annotationsampler import OrderedAnnotationSampler
 from wholeslidedata.samplers.batchsampler import BatchSampler
 from wholeslidedata.samplers.batchshape import BatchShape
 from wholeslidedata.samplers.patchlabelsampler import SegmentationPatchLabelSampler
-from wholeslidedata.samplers.patchsampler import PatchSampler
 from wholeslidedata.samplers.pointsampler import CenterPointSampler
-from wholeslidedata.samplers.samplesampler import SampleSampler
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 from wsi_data.wholeslidedata.callbacks import MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.dataset import MultiResWholeSlideDataSet
@@ -33,6 +31,7 @@ from .samplers import (
     MultiResSampleSampler,
     OrderedLabelOneTimeSampler,
     RandomOneTimeAnnotationSampler,
+    SingleResSampleSampler,
 )
 
 
@@ -126,6 +125,11 @@ def create_batch_sampler(
         )
     else:
         assert annotation_files is not None
+        # The slides of wholeslidedata's own WholeSlideImageFile cannot resize a tile to the asked spacing.
+        if file_type == "wsi" and not all(
+            isinstance(file, (MyWholeSlideImageFile, MultiResWholeSlideImageFile)) for file in image_files
+        ):
+            raise TypeError("With file_type='wsi', image_files must be MyWholeSlideImageFile objects")
 
     associations = associate_files(image_files, annotation_files, exact_match=True)
 
@@ -179,8 +183,8 @@ def create_batch_sampler(
             batch_shape=batch_shape,
         )
     else:
-        sample_sampler = SampleSampler(
-            patch_sampler=PatchSampler(center=True, relative=False),
+        sample_sampler = SingleResSampleSampler(
+            patch_sampler=MultiResPatchSampler(center=True, relative=False),
             patch_label_sampler=SegmentationPatchLabelSampler(),
             batch_shape=batch_shape,
         )
