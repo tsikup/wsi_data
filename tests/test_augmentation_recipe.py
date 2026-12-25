@@ -297,7 +297,10 @@ class TestGeometry(unittest.TestCase):
                     (plain, force(get_augmentor(SIZE, affine=True, **settings), "Affine")),
                     (bright, brighten(get_augmentor(SIZE, affine=True, **settings), 0.2, "Affine")),
                 ):
-                    member(transform, "Affine").translate_percent = SHIFTED  # uncovers the top left corner
+                    affine = member(transform, "Affine")
+                    affine.translate_percent = SHIFTED  # uncovers the top left corner
+                    # Random values of these can move the image back over that corner.
+                    affine.rotate, affine.scale, affine.shear = (0, 0), dict(x=(1, 1), y=(1, 1)), dict(x=(0, 0), y=(0, 0))
                     out = transform(image=grey(90), mask=np.full((SIZE, SIZE), 5, np.uint8))
                     np.testing.assert_allclose(out["image"][0, 0].astype(int), expected, atol=1)
                     self.assertEqual(out["mask"][0, 0], 0)

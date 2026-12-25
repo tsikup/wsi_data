@@ -98,6 +98,13 @@ for spacing in (4, 8):
 Pieces of tissue under `min_object_size` (2500 pixels, 0.16 mm² at 8 µm) are left out. This limit is in pixels, so it
 covers a quarter of that area at 4 µm.
 
+## One resolution in `create_batch_sampler`
+
+`create_batch_sampler(file_type="wsi")` now works; without `spacing` it uses 0.5. Unlike `"mrwsi"`, it does not resize:
+if a slide has no level close to `spacing`, the tiles come from another level, with only a warning. For example, tiles
+asked at 0.5 from a slide with levels 0.25 and 1 are read at 0.25. It also ignores `tissue_percentage` and
+`blurriness_threshold`.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

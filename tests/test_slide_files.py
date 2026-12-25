@@ -8,14 +8,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+import numpy as np
 from wholeslidedata.data.files import WholeSlideAnnotationFile, WholeSlideImageFile
+from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser
 
+from test_wholeslideimage import SyntheticBackend
 from wsi_data.wholeslidedata import utils
 from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
 
 # By extension in the order of EXTENSIONS, then in natural order.
 SLIDES = ["s1.tif", "s02.tif", "s2.tif", "s10.tif", "s3.svs", "s1.ndpi", "s2.ndpi", "s10.ndpi"]
 NDPI = ["s1", "s2", "s10"]
+LABELS = {"tissue": 1}
 CLASSES = {"mrwsi": MultiResWholeSlideImageFile, "wsi": MyWholeSlideImageFile, "wsa": WholeSlideAnnotationFile}
 
 
@@ -152,6 +156,52 @@ class TestFileTypes(SlideFolder):
             associations(self.slides, self.annotations, file_type="wsi", spacing=0.5),
             TestOrder.expected["associations"],
         )
+
+
+class TestDefaultSpacing(SlideFolder):
+    def first_batch(self, file_type, **settings):
+        """Read one batch of a slide with levels at 0.25, 0.5, 1 and 2, and one square annotation."""
+        corners = [[200, 200], [800, 200], [800, 800], [200, 800], [200, 200]]
+        square = {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [corners]},
+            "properties": {"classification": {"name": "tissue"}},
+        }
+        path = self.root / "s1.geojson"
+        path.write_text(json.dumps([square]))
+        batches, references, shape = utils.create_batch_sampler(
+            image_files=[CLASSES[file_type]("default", self.root / "s1.tif", image_backend=SyntheticBackend)],
+            annotation_files=[WholeSlideAnnotationFile("default", path, annotation_parser=QuPathAnnotationParser(labels=LABELS))],
+            file_type=file_type,
+            tile_size=64,
+            tissue_percentage=None,
+            labels=LABELS,
+            **settings,
+        )
+        SyntheticBackend.reads = []
+        images_and_masks = [
+            tile
+            for samples in batches.batch(references.batch())
+            for sample in samples
+            for by_size in sample.values()
+            for tile in by_size.values()
+        ]
+        return images_and_masks, SyntheticBackend.reads, shape.spacing
+
+    def test_default_is_the_documented_spacing(self) -> None:
+        image, mask = (64, 64, 3), (64, 64)
+        for file_type, spacing, shapes in (
+            ("wsi", 0.5, [image, mask]),
+            ("mrwsi", {"target": 0.5, "context": 2.0}, [image, image, mask, mask]),
+        ):
+            with self.subTest(file_type):
+                default, given = self.first_batch(file_type), self.first_batch(file_type, spacing=spacing)
+                self.assertEqual(len(default[1]), len(shapes) // 2)
+                self.assertEqual([tile.shape for tile in default[0]], shapes)
+                self.assertTrue(all(tile.any() for tile in default[0]))
+                self.assertEqual(default[1:], given[1:])
+                for tile, other in zip(default[0], given[0], strict=True):
+                    np.testing.assert_array_equal(tile, other)
 
 
 if __name__ == "__main__":

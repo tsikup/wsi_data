@@ -63,7 +63,7 @@ def create_batch_sampler(
     blurriness_threshold: Dict[str, int] = None,
     batch_size: int = 1,
     labels: Union[Dict[str, int], None] = None,
-    spacing: Union[Dict[str, float], None] = None,
+    spacing: Union[Dict[str, float], float, None] = None,
     ratio: int = 1,
     random_annotations: bool = False,
     seed=123,
@@ -74,7 +74,7 @@ def create_batch_sampler(
         labels = dict(tissue=0, tumor=1)
 
     if spacing is None:
-        spacing = dict(target=0.5, context=2.0)
+        spacing = dict(target=0.5, context=2.0) if file_type == "mrwsi" else 0.5
 
     if blurriness_threshold is None:
         blurriness_threshold = dict(target=None, context=None)
@@ -146,13 +146,13 @@ def create_batch_sampler(
         dataset=dataset,
         batch_size=batch_size,
         label_sampler=OrderedLabelOneTimeSampler(
-            annotations_per_label=dataset.annotations_per_label, seed=seed
+            annotations_per_label=dataset.annotation_counts_per_label, seed=seed
         ),
         annotation_sampler=OrderedAnnotationSampler(
-            dataset.annotations_per_label, seed=seed
+            dataset.annotation_counts_per_label, seed=seed
         )
         if not random_annotations
-        else RandomOneTimeAnnotationSampler(dataset.annotations_per_label, seed=seed),
+        else RandomOneTimeAnnotationSampler(dataset.annotation_counts_per_label, seed=seed),
         point_sampler=CenterPointSampler(),
     )
 
