@@ -29,6 +29,9 @@ There they run on the installed package, not on the source folder.
 `tools/compare_versions.py` reads the same slides with the old and the new version and prints numbers only. Its `--help`
 explains how to use it.
 
+GitHub does not run the tests of this script, because they need much memory. After changing the script, run them yourself:
+`python -m pytest tests/test_compare_versions.py`.
+
 ## The copy in the organization
 
 `foukakis-lab/wsi_data` is a copy of `tsikup/wsi_data`. Changes are made in the original only. After a merge or a new

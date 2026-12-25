@@ -151,7 +151,8 @@ class TestTissueSegmentor(unittest.TestCase):
         ]
         segmentor = CNNTissueSegmentor(self.saved(fixed_weights()), tile_size=SIZE, device="cpu")
         scores = segmentor._scores(smooth_image())[::149, ::60]
-        np.testing.assert_allclose(scores.reshape(-1, 2), expected, atol=0.01)
+        # OpenCV rounds a few colours differently on Linux and macOS (by 1), which these random weights amplify.
+        np.testing.assert_allclose(scores.reshape(-1, 2), expected, atol=0.1)
 
     def test_default_settings(self) -> None:
         segmentor = CNNTissueSegmentor(self.path)
