@@ -221,10 +221,12 @@ class TestTransformChecks(unittest.TestCase):
         dataset.transform = compose(A.HorizontalFlip(p=1))
         np.testing.assert_array_equal(dataset[0]["context"]["mask_array"], MASKS["context"][:, ::-1])
 
-    def test_details_needs_no_declaration(self) -> None:
+    def test_every_other_spacing_needs_a_declaration(self) -> None:
         file = FakeFile({}, {}, True)
-        spacing = {**SPACINGS, "details": 0.25}
-        Single_WSI_Dataset(file, [], SIZE, spacing, transform=compose(A.HorizontalFlip(p=1)), segmentation=True)
+        for name in ("10x", "details"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"missing: .*'{name}': 'image'"):
+                spacing = {**SPACINGS, name: 1.0}
+                Single_WSI_Dataset(file, [], SIZE, spacing, transform=compose(A.HorizontalFlip(p=1)), segmentation=True)
 
     def test_other_transforms_need_one_image(self) -> None:
         flip = T.RandomHorizontalFlip(p=1)

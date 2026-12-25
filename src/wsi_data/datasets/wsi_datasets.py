@@ -59,6 +59,10 @@ class Single_WSI_Dataset(Dataset):
         """
         :param image_file: A WholeSlideImageFile object
         :param annotations: A list of WSDPolygon objects
+        :param spacing: One spacing, or several by name. Several must include "target" and "context"; others can be added,
+            for example "10x". With a transform, do not use the names "image", "mask" or any name ending in "_mask":
+            tiles and masks can be mixed up without an error. If tissue_percentage or blurriness_threshold is set, it
+            needs a value for every name.
         :param transform: An albumentations Compose, applied to all images and masks of a tile together.
             With several resolutions it must declare the others, for example
             additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
@@ -153,7 +157,7 @@ class Single_WSI_Dataset(Dataset):
             return
         needed = {}
         for key in self.spacing:
-            if key in ("target", "details"):  # the main input, and one that is never read
+            if key == "target":  # the main input
                 continue
             needed[key] = "image"
             if self.segmentation:

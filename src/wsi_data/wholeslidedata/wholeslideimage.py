@@ -77,46 +77,6 @@ class MultiResWholeSlideImage(WholeSlideImage):
         downsample = self.get_downsampling_from_spacing(spacing)
         return self.get_slide(spacing=spacing), spacing, downsample
 
-    def get_num_details(self, width: int, height: int, spacings: Dict[str, float]):
-        if "details" in spacings:
-            downsampling_target = self.get_downsampling_from_spacing(
-                spacing=spacings["target"]
-            )
-            downsampling_details = self.get_downsampling_from_spacing(
-                spacing=spacings["details"]
-            )
-            # This is the relative image size of detail patches with respect to the target resolution.
-            details_width = int(
-                width / (int(downsampling_target) / int(downsampling_details))
-            )
-            details_height = int(
-                height / (int(downsampling_target) / int(downsampling_details))
-            )
-
-            assert width % details_width == 0 and height % details_height == 0, (
-                "The relative size of detail patches must divide tile size "
-                "perfectly. E.g. target size -> 512, then detail_size -> ["
-                "256, 128, 64, ...] "
-            )
-
-            # Number of detail patches that will be extracted from the target patch at a higher resolution.
-            num_details_patches = int(width // details_width) * int(
-                height // details_height
-            )
-            # Total iterations over the x-axis to get all detail patches
-            total_i = int(width / details_width)
-            # Total iterations over the y-axis to get all detail patches
-            total_j = int(height / details_height)
-
-            return (
-                num_details_patches,
-                total_i,
-                total_j,
-                downsampling_target,
-                downsampling_details,
-            )
-        return None, None, None
-
     def get_level_from_spacing(
         self, spacing: float, return_rescaling: bool = False
     ) -> Union[tuple[int, bool], int]:
@@ -216,7 +176,7 @@ class MultiResWholeSlideImage(WholeSlideImage):
             y (int): y value
             width (int): width of region
             height (int): height of region
-            spacing (list of float): spacing/resolution of the patch at target, context and details level
+            spacing (dict of str to float): spacing/resolution of each patch, by name, e.g. {"target": 0.5, "context": 2.0}
             center (bool, optional): if x,y values are centres or top left coordinated. Defaults to True.
             relative (bool, optional): if x,y values are a reference to the dimensions of the specified spacing. Defaults to False.
         Returns:
@@ -233,14 +193,12 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
         data = dict()
         mask = dict()
-        # Check every spacing, including unread details, before reading any tile.
+        # Check every spacing before reading any tile.
         levels = {
             key: self.get_level_from_spacing(value, return_rescaling=True)
             for key, value in spacing.items()
         }
         for key, value in spacing.items():
-            if key == "details":
-                continue
             data[key], _mask = self._read_tile(
                 x, y, width, height, value, *levels[key], center, relative, with_mask
             )

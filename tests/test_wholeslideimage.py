@@ -152,13 +152,14 @@ class TestTileReads(unittest.TestCase):
             return type(result), [read[2:] for read in reads], warned
 
         cases = {
-            "details is checked but not read": (
-                ({"target": 0.5, "details": 0.75, "context": 3.0},), (dict, [(8, 8, 1), (12, 12, 3)], ["0.75", "3.0"])),
+            "every name is read, details too": (
+                ({"target": 0.5, "details": 0.75, "context": 3.0},),
+                (dict, [(8, 8, 1), (12, 12, 1), (12, 12, 3)], ["0.75", "3.0"])),
             "failed first read keeps later warnings": (
-                ({"target": 0.5, "details": 0.75, "context": 3.0}, 1), (OSError, [(8, 8, 1)], ["0.75", "3.0"])),
+                ({"target": 0.5, "10x": 0.75, "context": 3.0}, 1), (OSError, [(8, 8, 1)], ["0.75", "3.0"])),
             "failed second read": (({"target": 0.75, "context": 3.0}, 2), (OSError, [(12, 12, 1), (12, 12, 3)], ["0.75", "3.0"])),
-            "invalid details stops before reading": (
-                ({"target": 0.75, "details": "bad", "context": 3.0}, 1), (TypeError, [], ["0.75"])),
+            "invalid second spacing stops before reading": (
+                ({"target": 0.75, "10x": "bad", "context": 3.0}, 1), (TypeError, [], ["0.75"])),
             "invalid context stops before reading": (({"target": 0.5, "context": None}, 1), (TypeError, [], [])),
         }
         for name, (args, expected) in cases.items():

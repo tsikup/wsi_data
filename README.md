@@ -109,6 +109,19 @@ resize and is rejected.
 never had any effect there. Remove them from your calls, also where arguments are passed by position; the tiles stay the
 same. `Single_WSI_Dataset` still filters tiles with both.
 
+## Names of spacings
+
+`create_batch_sampler(file_type="mrwsi")` needs a spacing named `target`; `Single_WSI_Dataset` with several resolutions
+needs `target` and `context`. You can add others, for example `{"target": 0.5, "context": 2.0, "10x": 1.0}`. Avoid these
+names:
+
+- `graph`: `create_batch_sampler` returns its tile without a mask.
+- `image`, `mask`, and any name ending in `_mask`: with a transform, `Single_WSI_Dataset` can mix up their tiles and masks.
+
+The name `details` no longer has a special meaning. Its tile was skipped, which made `create_batch_sampler` fail; now it
+is read like any other. If you use `details` in `Single_WSI_Dataset`, declare it in the transform, and add it to
+`tissue_percentage` and `blurriness_threshold` if you set them. `get_num_details` was removed.
+
 ## Transforms in `Single_WSI_Dataset`
 
 An `albumentations.Compose` changes all images and masks of a tile together. With several resolutions it must declare

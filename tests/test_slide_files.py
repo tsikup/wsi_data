@@ -207,6 +207,15 @@ class TestDefaultSpacing(SlideFolder):
                 for tile, other in zip(default[0], given[0], strict=True):
                     np.testing.assert_array_equal(tile, other)
 
+    def test_other_spacing_names_are_read_like_context(self) -> None:
+        for name in ("10x", "details"):
+            with self.subTest(name):
+                tiles, reads, _ = self.first_batch("mrwsi", spacing={"target": 0.5, name: 1.0})
+                self.assertEqual([tile.shape for tile in tiles], [(64, 64, 3)] * 2 + [(64, 64)] * 2)
+                as_context, _, _ = self.first_batch("mrwsi", spacing={"target": 0.5, "context": 1.0})
+                for tile, expected in zip(tiles, as_context):
+                    np.testing.assert_array_equal(tile, expected)
+
     def test_one_resolution_rejects_slides_that_cannot_resize(self) -> None:
         with mock.patch.dict(CLASSES, wsi=WholeSlideImageFile), self.assertRaisesRegex(TypeError, "MyWholeSlideImageFile"):
             self.first_batch("wsi")

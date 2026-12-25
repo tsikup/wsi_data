@@ -1076,3 +1076,63 @@ actual = "'exception'"
 reason = "A size that is larger than the image or negative raises ValueError; the result was an empty array."
 step = "S23"
 approved = 2026-12-24
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.invalid.exception.message"
+expected = "'The relative size of detail patches must divide tile size perfectly. E.g. target size -> 512, then detail_size -> [256, 128, 64, ...] '"
+actual = "\"'MultiResWholeSlideImage' object has no attribute 'get_num_details'\""
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.invalid.exception.type"
+expected = "'builtins.AssertionError'"
+actual = "'builtins.AttributeError'"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.exception"
+expected = "None"
+actual = "{'message': \"'MultiResWholeSlideImage' object has no attribute 'get_num_details'\", 'type': 'builtins.AttributeError'}"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.result"
+expected = "(4, 2, 2, 2.0, 1.0)"
+actual = "None"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_num_details.valid.status"
+expected = "'ok'"
+actual = "'exception'"
+reason = "MultiResWholeSlideImage.get_num_details was removed: the 'details' spacing was legacy (owner)."
+step = "S29"
+approved = 2026-12-25
+
+[[difference]]
+case = "C-WSD-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.mr_get_data.dict_with_details.result"
+expected = "{}"
+actual = "{'details': ndarray |u1 (8, 8, 3) sha256:88883436e580f17812dad543497cd969a841bb3163fd631aca5da19525a912fd}"
+reason = "'details' is an ordinary spacing name now, so its tile is read; it was skipped."
+step = "S29"
+approved = 2026-12-25
