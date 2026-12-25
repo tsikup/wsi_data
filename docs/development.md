@@ -29,8 +29,20 @@ There they run on the installed package, not on the source folder.
 `tools/compare_versions.py` reads the same slides with the old and the new version and prints numbers only. Its `--help`
 explains how to use it.
 
-GitHub does not run the tests of this script, because they need much memory. After changing the script, run them yourself:
-`python -m pytest tests/test_compare_versions.py`.
+GitHub does not run the tests of this script, because they need much memory. After changing the script, run them
+yourself: `python -m pytest tests/test_compare_versions.py`.
+
+## The website
+
+<https://tsikup.github.io/wsi_data/> is made from `README.md`, the pages in `docs/` and the descriptions in the code.
+GitHub builds it for every pull request, and publishes it after every change to `master` (`.github/workflows/docs.yml`).
+This needs *Settings > Pages > Source: GitHub Actions*, set once. A new module needs a line in one of the pages in
+`docs/api/`; a test checks this. To see the website on your computer:
+
+```bash
+python -m pip install -r docs/requirements.txt
+python -m mkdocs serve
+```
 
 ## The copy in the organization
 

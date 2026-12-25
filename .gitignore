@@ -199,3 +199,6 @@ fabric.properties
 
 # Local instructions for coding agents
 AGENTS.md
+
+# The website, built by mkdocs
+/site/
