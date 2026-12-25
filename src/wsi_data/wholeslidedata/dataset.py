@@ -1,3 +1,4 @@
+"""Slides and their annotations together, for sampling at several resolutions."""
 from sourcelib.associations import Associations
 from wholeslidedata.annotation.labels import Labels
 from wholeslidedata.data.dataset import WholeSlideDataSet
@@ -7,12 +8,27 @@ from .files import MultiResWholeSlideImageFile
 
 
 class MultiResWholeSlideDataSet(WholeSlideDataSet):
+    """
+    Opened slides with their annotations. It works like a dictionary: the key is the file name without extension, and
+    the value is {"images": {0: slide}, "annotations": {0: annotations}}, with the numbers counting the files of this
+    name.
+
+    All files are opened when the dataset is created. The counts, such as `annotation_counts_per_label` and
+    `pixels_per_label`, come from the WholeSlideDataSet of `wholeslidedata`.
+    """
+
     def __init__(
         self,
         mode,
         associations: Associations,
         labels: Labels = None,
     ):
+        """
+        :param mode: mode of the dataset, such as "default"
+        :param associations: slide and annotation files that belong together, from `associate_files` of `sourcelib`
+        :param labels: labels to read from the annotations. Not used for a file that already has a parser object, which
+            has its own labels.
+        """
         super().__init__(mode, associations, labels)
 
     def _open(self, associations, labels):

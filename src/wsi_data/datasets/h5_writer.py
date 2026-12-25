@@ -1,3 +1,4 @@
+"""Writes arrays, such as tiles, masks or features, to HDF5 files."""
 from collections.abc import Mapping
 from os import PathLike
 from typing import Any
@@ -11,12 +12,13 @@ def write_hdf5(
     datasets: Mapping[str, Any],
     attrs: Mapping[str, Any] | None = None,
 ) -> None:
-    """Create a new HDF5 file and write the given datasets and root attributes.
+    """
+    Create a new HDF5 file and write the given datasets and root attributes.
 
-    Args:
-        path: Destination path for the new HDF5 file (opened in exclusive mode ``"x"``).
-        datasets: Mapping of dataset paths (including nested paths) to array-like values.
-        attrs: Optional mapping of root-level HDF5 attribute names to values.
+    :param path: the new file; it must not exist yet
+    :param datasets: the arrays to write, by name. A name can be a path with groups, such as "labels/target".
+    :param attrs: attributes to write at the root of the file, by name
+    :raises FileExistsError: if the file exists
     """
     with h5py.File(path, "x") as h5f:
         for name, data in datasets.items():

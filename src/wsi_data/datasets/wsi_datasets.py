@@ -1,3 +1,4 @@
+"""PyTorch dataset that reads tiles, and their masks, directly from a slide."""
 from typing import Callable, Dict, List, Union
 
 import torch
@@ -25,10 +26,31 @@ class Single_WSI_Dataset(Dataset):
     """
     A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
     This class is used to create a dataset for a single WSI based on wholeslidedata package annotations.
+
+    There is one item for each annotation: the tile around the centre of its bounding box. To cover a slide, give the
+    tiles of `get_files`. An item is a dictionary with one entry for each spacing, by name; with one spacing it is
+    always "target". Each entry is a dictionary:
+
+    - `img_array`: RGB tile, a uint8 NumPy array (tile_size, tile_size, 3), or what the transform makes of it. It is
+      None if the tile has too little tissue or is blurry.
+    - `x` and `y`: centre of the tile, in pixels of level 0
+    - `spacing`: the asked spacing, in µm per pixel
+    - `mask_array`: only with `segmentation=True`, a uint8 array (tile_size, tile_size) with the label of the annotation
+      at each pixel, and 0 without annotation
+
+    The slide is opened at the first read, once in each worker. With `fork` workers, do not read an item before the
+    DataLoader starts, because they would share the open slide.
     """
 
     @staticmethod
     def collate_fn(batch):
+        """
+        Make a batch of items, for a DataLoader. An item is left out if any of its images is None.
+
+        :param batch: list of items
+        :return: a dictionary like an item, with tensors that have the batch as first dimension, for example
+            (B, tile_size, tile_size, 3); an empty list if no item is left
+        """
         batch = [
             item
             for item in batch
@@ -58,16 +80,32 @@ class Single_WSI_Dataset(Dataset):
         wsa: Union[WholeSlideAnnotation, WholeSlideAnnotationFile] = None,
     ):
         """
-        :param image_file: A WholeSlideImageFile object
-        :param annotations: A list of WSDPolygon objects
-        :param spacing: One spacing, or several by name. Several must include "target" and "context"; others can be added,
-            for example "10x". The names "image", "mask" and names containing "_mask" raise ValueError. If
-            tissue_percentage or blurriness_threshold is set, it needs a value for every name.
+        :param image_file: the slide. Several spacings need a MultiResWholeSlideImageFile.
+        :param annotations: the annotations, usually tiles, for example `file.open().annotations` for a file of
+            `get_files`
+        :param tile_size: width and height of a tile, in pixels at each spacing
+        :param spacing: µm per pixel. One spacing (a float: 1.0, not 1), or several by name. Several must include
+            "target" and "context"; others can be added, for example "10x". Names with the value None are left out. The
+            names "image", "mask" and names containing "_mask" raise ValueError. If tissue_percentage or blurriness_threshold
+            is set, it needs a value for every name.
         :param transform: An albumentations Compose, applied to all images and masks of a tile together.
             With several resolutions it must declare the others, for example
             additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
             One resolution without masks also accepts any function of the image. A transform that moves pixels
             must support masks: SelectiveChannelTransform, or a custom one for images only, leaves them in place.
+        :param filters2apply: settings of the image filters of he_preprocessing, which run before the transform. All 15
+            settings of its FilterConfig are needed.
+        :param blurriness_threshold: tiles whose variance of the Laplacian is below this value are blurry. An integer
+            for one spacing, a dictionary by name for several. None turns the check off.
+        :param bluriness_mode: None uses the variance of the whole tile, "masked" only that of the tissue. "normalized"
+            compares the variance divided by the number of tissue pixels with the threshold divided by the number of
+            pixels of the tile.
+        :param tissue_percentage: smallest part of a tile that must be tissue, as a fraction from 0 to 1, not in
+            percent. One value for one spacing, a dictionary by name for several. None turns the check off.
+        :param constant_pad_value: grey level used to fill up a tile that is smaller than tile_size. It does not
+            replace black areas that the slide reader returns outside the slide.
+        :param segmentation: also return masks
+        :param wsa: annotations for the masks, as a file or already opened; needed with segmentation=True
         """
         assert bluriness_mode in [
             "masked",
@@ -108,6 +146,12 @@ class Single_WSI_Dataset(Dataset):
         return self.dataset_size
 
     def assert_validity(self):
+        """
+        Check the spacings and the blurriness threshold. The dataset does this when it is created.
+
+        :raises AssertionError: if one of them has the wrong type, or "target" or "context" is missing
+        :raises ValueError: if the name of a spacing is not allowed
+        """
         if self.multires:
             assert isinstance(
                 self.spacing, dict
@@ -138,10 +182,12 @@ class Single_WSI_Dataset(Dataset):
 
     @property
     def transform(self):
+        """The transform, or None. A new one is checked when it is set."""
         return self._transform
 
     @transform.setter
     def transform(self, transform):
+        """Set the transform; raises ValueError if it would skip an image or a mask."""
         self._check_transform(transform)
         self._transform = transform
 
@@ -172,6 +218,7 @@ class Single_WSI_Dataset(Dataset):
             )
 
     def get_item(self, i):
+        """Return item number i, the same as `dataset[i]`."""
         return self.__getitem__(i)
 
     def _preprocess(self, patch, blurriness_threshold=None, tissue_percentage=None):
@@ -216,6 +263,7 @@ class Single_WSI_Dataset(Dataset):
         return patch
 
     def open_wsi(self):
+        """Open the slide and the annotation file. Reading the first item does this."""
         self.wsi = self.image_file.open()
         if isinstance(self.wsa, WholeSlideAnnotationFile):
             self.wsa = self.wsa.open()
@@ -247,7 +295,7 @@ class Single_WSI_Dataset(Dataset):
     def __getitem__(self, i):
         """
         :param i: The index of the item to be returned
-        :return: A tuple of (target, context) patches if multiresolution is True, otherwise a single patch.
+        :return: A dictionary with one entry for each spacing, see the class.
         """
         if self.wsi is None:
             self.open_wsi()

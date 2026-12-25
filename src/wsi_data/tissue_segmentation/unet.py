@@ -75,6 +75,12 @@ class UNet(nn.Module):
         self.relu = nn.ReLU()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Return the scores for background and tissue, before softmax.
+
+        :param x: RGB tiles (N, 3, H, W) as float32, with values from -1 to 1 in the segmentor
+        :return: tensor (N, 2, H, W): channel 0 for background, channel 1 for tissue
+        """
         x1 = self.down_block1(x)
         x2 = self.down_block2(x1)
         x3 = self.down_block3(x2)

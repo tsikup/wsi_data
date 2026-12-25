@@ -1,3 +1,4 @@
+"""PyTorch datasets that read tiles, masks, labels or features from HDF5 files."""
 import glob
 import os
 import re
@@ -29,7 +30,20 @@ def _stack_labels(labels, slide_names):
 
 class FeatureDatasetHDF5(Dataset):
     """
-    A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
+    A PyTorch Dataset of features, with one HDF5 file (`.h5`) for each slide. Files are sorted by name.
+
+    An item is a dictionary:
+
+    - `features`: a dictionary of tensors with the stored type. "features" has the features of `features_target`,
+      usually (number of tiles, number of features); the other columns of `data_cols` have their own names.
+    - `labels` and `labels_group`: tensors of shape (1,), or None
+    - `survtime` (float64) and `event` (uint8): tensors of shape (1,), only if they are in `data_cols`
+    - `coords`: float32 tensor (number of tiles, 2) with x and y, from the columns "coords_x" and "coords_y" of the
+      file, each stored with shape (number of tiles, 1). If the file lacks them, it is a (1, 2) tensor of -1.
+    - `slide_name`: the file name, with its extension
+    - `index`: the number of the item
+
+    Slides can have different numbers of tiles, so use one of the collate methods of this class in a DataLoader.
     """
 
     def __init__(
@@ -40,17 +54,16 @@ class FeatureDatasetHDF5(Dataset):
         require_label: bool = True,
     ):
         """
-        :param data_dir: hdf5 folder
-        :param data_cols: hdf5 dataset name, e.g.
-                {
-                    "features_target": "features",
-                    "features_context": "features_context",
-                    "labels": "labels"
-                }
-            Without "labels" (or "labels_group") the items have None for it.
+        :param data_dir: folder with the `.h5` files; folders inside it are not searched
+        :param data_cols: name of the column in the files for each name in the items, for example
+            {"features_target": "features", "features_context": "features_context", "labels": "labels"}.
+            "features_target" is required. Without "labels" (or "labels_group") the items have None for it.
+            For survival data, give both "survtime" and "event". Every other column is read whole, as features, except
+            names that start with "labels": these are only for get_labels and get_label_distribution.
         :param base_label: number subtracted from "labels" in the items
-        :param require_label: raise KeyError if a file lacks a label named in
+        :param require_label: if True, reading an item raises KeyError when its file lacks a label named in
             data_cols; if False, the item has None instead
+        :raises ValueError: if only one of "survtime" and "event" is given
         """
         assert data_cols is not None
 
@@ -96,6 +109,14 @@ class FeatureDatasetHDF5(Dataset):
 
     @staticmethod
     def collate(batch):
+        """
+        Make a batch of items, for the `collate_fn` of a DataLoader. `labels_group` and survival data are left out.
+
+        :param batch: list of B items
+        :return: a dictionary: `features`, `coords` and `slide_name` are lists with one entry for each slide; `labels`
+            and `index` are tensors of shape (B, 1). `labels` is None if no slide has a label.
+        :raises ValueError: if only some slides have a label
+        """
         data = []
         target = []
         slide_name = []
@@ -119,6 +140,13 @@ class FeatureDatasetHDF5(Dataset):
 
     @staticmethod
     def collate_fair(batch):
+        """
+        Make a batch as `collate`, and add `labels_group`.
+
+        :param batch: list of B items
+        :return: the dictionary of `collate`, with `labels_group` as a (B, 1) tensor, or None if no slide has one
+        :raises ValueError: if only some slides have a label, or only some have a group
+        """
         data = []
         target = []
         target_group = []
@@ -146,6 +174,13 @@ class FeatureDatasetHDF5(Dataset):
 
     @staticmethod
     def surv_collate(batch):
+        """
+        Make a batch as `collate`, and add the survival data. `labels_group` is left out.
+
+        :param batch: list of B items
+        :return: the dictionary of `collate`, with `event` and `survtime` as (B, 1) tensors
+        :raises ValueError: if only some slides have a label
+        """
         data = []
         event = []
         survtime = []
@@ -196,6 +231,15 @@ class FeatureDatasetHDF5(Dataset):
         return torch.from_numpy(np.array([label], dtype=label.dtype))
 
     def read_hdf5(self, h5_path):
+        """
+        Read one file.
+
+        :param h5_path: path of the file
+        :return: a tuple (features, label, coords, label_group), or with survival data
+            (features, label, survtime, event, coords, label_group). The values are those of an item, see the class.
+        :raises KeyError: if a required column is missing
+        :raises ValueError: if a stored label is text, empty or a link
+        """
         assert os.path.exists(h5_path), f"{h5_path} does not exist"
 
         # Open hdf5 file where images and labels are stored
@@ -231,6 +275,15 @@ class FeatureDatasetHDF5(Dataset):
         return features_dict, label, coords, label_group
 
     def get_labels(self, label_key: str = "labels"):
+        """
+        Read the label of every slide, in the order of the items.
+
+        The labels are as stored: `base_label` is not subtracted. If a file has several values, the first one is used.
+
+        :param label_key: name of the label in `data_cols`
+        :return: a NumPy array with one label for each slide
+        :raises KeyError: if a file has no label, also with `require_label=False`
+        """
         labels = []
         for slide in self.slides:
             with h5py.File(slide, "r") as f:
@@ -241,6 +294,14 @@ class FeatureDatasetHDF5(Dataset):
         self,
         label_key: Union[str, List[str]] = "labels",
     ):
+        """
+        Count the labels, as stored in the files (`base_label` is not subtracted).
+
+        :param label_key: name of the label in `data_cols`, or a list of names to count their combinations
+        :return: a tuple (counts, labels). For one name, counts is a tuple of arrays (values, counts) and labels has one
+            label for each slide. For a list, counts is a pandas Series with the number of slides for each combination
+            and labels has one row for each slide and one column for each name.
+        """
         import pandas as pd
 
         if isinstance(label_key, list):
@@ -257,12 +318,20 @@ class FeatureDatasetHDF5(Dataset):
         return label_dist, labels
 
     def get_item_on_slide_name(self, slide_name: Union[str, Path], _data_dir=None):
+        """
+        Read the file with this name.
+
+        :param slide_name: file name, with its extension
+        :param _data_dir: folder of the file; the folder of the dataset by default
+        :return: the tuple of `read_hdf5`, not the dictionary of an item
+        """
         if _data_dir is None:
             _data_dir = self.data_dir
         h5_path = os.path.join(_data_dir, slide_name)
         return self.read_hdf5(h5_path)
 
     def get_item(self, i: int):
+        """Return item number i, the same as `dataset[i]`."""
         return self.__getitem__(i)
 
     def __getitem__(self, i: int):
@@ -296,10 +365,15 @@ class FeatureDatasetHDF5(Dataset):
 
     @property
     def shape(self):
+        """
+        The number of slides and the number of features in the first file, as a list. The second is None without
+        files.
+        """
         return [self.dataset_size, self.features_shape]
 
     @property
     def n_groups(self):
+        """The number of different values of `labels_group`, or None if it is not in `data_cols`."""
         if "labels_group" in self.data_cols:
             return len(np.unique(self.get_labels("labels_group")))
         return None
@@ -336,7 +410,13 @@ class _OpenH5File:
 
 class Single_H5_Image_Dataset(_OpenH5File, Dataset):
     """
-    A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
+    A PyTorch Dataset of the images in one HDF5 file, for example one column for each resolution.
+
+    An item is a dictionary with the row of each column in `data_cols`, by column name. Images are NumPy arrays as
+    stored, usually (H,W,C), or what the transform makes of them. Columns that do not match `image_regex` are not
+    transformed.
+
+    The file is opened at the first read, once in each process, and stays open until `close`.
     """
 
     def __init__(
@@ -347,12 +427,14 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
         transform: Union[A.Compose, None] = None,
     ):
         """
-        :param h5_file: hdf5 filename
-        :param image_regex: regex to match image columns
-        :param data_cols: names of the columns to return; all images by default
+        :param h5_file: path of the HDF5 file; required, although it has a default
+        :param image_regex: regular expression for the start of the names of image columns. The default finds only
+            names that start with "x_".
+        :param data_cols: names of the columns to return; all images by default. The first one sets the number of items.
         :param transform: albumentations Compose, applied to all returned images together.
             It must declare each of them, for example
             additional_targets={"x_target": "image", "x_context": "image"}.
+        :raises ValueError: if the transform is not a Compose, or would skip an image
         """
         if isinstance(h5_file, str):
             assert os.path.exists(h5_file)
@@ -379,10 +461,12 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
 
     @property
     def transform(self):
+        """The albumentations Compose, or None. A new one is checked when it is set."""
         return self._transform
 
     @transform.setter
     def transform(self, transform):
+        """Set the transform; raises ValueError if it is not a Compose or would skip an image."""
         self._check_transform(transform)
         self._transform = transform
 
@@ -407,16 +491,19 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
             )
 
     def open_hdf5(self):
+        """Open the file. Reading an item does this when needed."""
         self._open(self.h5_file)
         self.data = dict()
         for res in self.data_cols:
             self.data[res] = self.h5_dataset[res]
 
     def close(self):
+        """Close the file. Reading an item opens it again."""
         if self.h5_dataset is not None:
             self.h5_dataset.close()
 
     def get_item(self, i):
+        """Return item number i, the same as `dataset[i]`."""
         return self.__getitem__(i)
 
     def __getitem__(self, i):
@@ -439,7 +526,18 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
 
 class DatasetHDF5(_OpenH5File, Dataset):
     """
-    A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
+    A PyTorch Dataset of the images in one HDF5 file, with their masks or class labels.
+
+    An item is a tuple (image, label), or only the image with `image_only=True`:
+
+    - The image is a float32 tensor (C,H,W) for images stored as uint8 (H,W,C); their values are scaled to 0 to 1.
+      Other types are not scaled.
+    - A mask is a uint8 tensor (H,W,C). A mask stored as (H,W) becomes (H,W,1); one stored as (C,H,W) stays so.
+    - A class label is a tensor with the stored type, of shape (1,) for one number for each image.
+
+    With several resolutions, the image and the mask are dictionaries of these tensors, by name. The class label is not.
+
+    The file is opened at the first read, once in each process.
     """
 
     def __init__(
@@ -457,11 +555,19 @@ class DatasetHDF5(_OpenH5File, Dataset):
         """
         :param data_dir: hdf5 folder
         :param data_name: hdf5 filename
-        :param data_cols: dictionary with h5 dataset names for images, labels. With several resolutions, the keys
-            "image", "mask" and keys containing "_mask" raise ValueError; the h5 dataset names are free
-        :param transform: albumentations image transform pipeline
-        :param channels_last: return tensor with channels at last index
-        :param segmentation: segmentation dataset
+        :param data_cols: names of the columns in the file. One resolution uses the key "images", for example {"images":
+            "tiles", "labels": {"images": "masks"}}. Several use "target" and other names, for example {"target": "x",
+            "context": "x2", "labels": {"target": "y", "context": "y2"}}. With segmentation=False, "labels" is the name
+            of one column. With image_only=True it is not needed. With several resolutions, the keys "image", "mask" and
+            keys containing "_mask" raise ValueError; the names in the file are free.
+        :param transform: albumentations Compose for the image and its mask, called before the conversion to tensors, so
+            it must return NumPy arrays. With several resolutions it must declare the others, for example
+            additional_targets={"context": "image", "context_mask": "mask"}: this is not checked, and images and masks
+            that are not declared are returned without the transform.
+        :param mask_transform: albumentations Compose for the masks only, after transform. It gets each mask as `image`.
+        :param channels_last: return images, and masks stored as (C,H,W), with the channels at the last index
+        :param segmentation: True if the labels are masks, False if they are class labels. If the column of class labels
+            is shorter than the images, the images without a label of their own get the first label.
         :param image_only: return only images
         :param merge_labels: segmentation only, new label for each old label, e.g. {4: 1, 3: 1}.
             All rules apply to the stored labels (as uint8), not to the result of another rule:
@@ -507,6 +613,7 @@ class DatasetHDF5(_OpenH5File, Dataset):
         self.mask_transform = mask_transform
 
     def open_hdf5(self):
+        """Open the file. Reading an item does this when needed."""
         self._open(self.h5_path)
         if self.multiresolution:
             self.images = dict()
@@ -529,7 +636,12 @@ class DatasetHDF5(_OpenH5File, Dataset):
                     self.labels = self.h5_dataset[self.data_cols["labels"]]
 
     def get_label_distribution(self):
-        """Label counts; for segmentation, pixel counts per resolution as ``{key: (values, counts)}``."""
+        """
+        Count the labels in the whole file; for masks, the pixels of each label, after `merge_labels`.
+
+        :return: a tuple of arrays (values, counts) for class labels, a dictionary {name: (values, counts)} with one
+            entry for each resolution for masks, or None if `data_cols` has no "labels"
+        """
         columns = self.data_cols.get("labels")
         if columns is None:
             return None
@@ -567,6 +679,7 @@ class DatasetHDF5(_OpenH5File, Dataset):
                 mask[before == old] = new
 
     def get_item(self, i):
+        """Return item number i, the same as `dataset[i]`."""
         return self.__getitem__(i)
 
     def _build_multires_kwargs(self, image, mask):
@@ -675,6 +788,14 @@ class DatasetHDF5(_OpenH5File, Dataset):
         return image, mask
 
     def transform_image_and_mask(self, image, mask=None):
+        """
+        Apply `transform` and `mask_transform`, and convert the result to tensors. Labels are not merged here.
+
+        :param image: NumPy array (H,W,C), or a dictionary of them by name with several resolutions
+        :param mask: the masks as NumPy arrays, in the same form, or None
+        :return: a tuple (image, mask) in the same form: images as (C,H,W) tensors, masks as uint8 tensors with their
+            layout unchanged, or None
+        """
         # 1. main transform (albumentations-style)
         image, mask = self._apply_main_transform(image, mask)
 
@@ -778,6 +899,8 @@ class DatasetHDF5(_OpenH5File, Dataset):
 
 
 class ImageOnlyDatasetHDF5(DatasetHDF5):
+    """A DatasetHDF5 that returns only images, without labels."""
+
     def __init__(
         self,
         data_dir: str,
@@ -786,6 +909,13 @@ class ImageOnlyDatasetHDF5(DatasetHDF5):
         transform: Union[A.Compose, None],
         channels_last=False,
     ):
+        """
+        :param data_dir: hdf5 folder
+        :param data_name: hdf5 filename
+        :param data_cols: names of the image columns, for example {"images": "tiles"}, see DatasetHDF5
+        :param transform: albumentations Compose for the images, or None, see DatasetHDF5
+        :param channels_last: return images as (H,W,C) instead of (C,H,W)
+        """
         super(ImageOnlyDatasetHDF5, self).__init__(
             data_dir=data_dir,
             data_name=data_name,
@@ -797,6 +927,8 @@ class ImageOnlyDatasetHDF5(DatasetHDF5):
 
 
 class SegmentationDatasetHDF5(DatasetHDF5):
+    """A DatasetHDF5 that returns images and masks."""
+
     def __init__(
         self,
         data_dir: str,
@@ -808,6 +940,13 @@ class SegmentationDatasetHDF5(DatasetHDF5):
         merge_labels: dict = {}
     ):
         """
+        :param data_dir: hdf5 folder
+        :param data_name: hdf5 filename
+        :param data_cols: names of the columns, for example {"images": "tiles", "labels": {"images": "masks"}},
+            see DatasetHDF5
+        :param transform: albumentations Compose for images and masks, or None, see DatasetHDF5
+        :param mask_transform: albumentations Compose for the masks only, after transform
+        :param channels_last: return images, and masks stored as (C,H,W), with the channels at the last index
         :param merge_labels: new label for each old label, see DatasetHDF5
         """
         super(SegmentationDatasetHDF5, self).__init__(
@@ -823,6 +962,8 @@ class SegmentationDatasetHDF5(DatasetHDF5):
 
 
 class ClassificationDatasetHDF5(DatasetHDF5):
+    """A DatasetHDF5 that returns images and class labels."""
+
     def __init__(
         self,
         data_dir: str,
@@ -831,6 +972,13 @@ class ClassificationDatasetHDF5(DatasetHDF5):
         transform: Union[A.Compose, None],
         channels_last=False,
     ):
+        """
+        :param data_dir: hdf5 folder
+        :param data_name: hdf5 filename
+        :param data_cols: names of the columns, for example {"images": "tiles", "labels": "labels"}, see DatasetHDF5
+        :param transform: albumentations Compose for the images, or None, see DatasetHDF5
+        :param channels_last: return images as (H,W,C) instead of (C,H,W)
+        """
         super(ClassificationDatasetHDF5, self).__init__(
             data_dir=data_dir,
             data_name=data_name,
