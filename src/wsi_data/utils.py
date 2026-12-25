@@ -5,8 +5,3 @@ def to_tuple(x, shape=3):
         return [
             x,
         ] * shape
-
-
-def setall(d, keys, value):
-    for k in keys:
-        d[k] = value

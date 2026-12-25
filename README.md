@@ -35,7 +35,8 @@ The package declares the following immutable Git revisions directly in `pyprojec
 
 ## Optional Extras and Legacy Modules
 
-- **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader were removed in the rewrite.
+- **Removed modules**: Graphs, stain normalization (`normalization.py`), `FakeDataset`, HED/stain augmentation and the weak-shuffling loader and samplers (`samplers/weak.py`) were removed in the rewrite.
+- **Removed names**: `wsi_data.utils.setall`, and in `MultiResWholeSlideDataSet` the arguments `load_images` and `copy_path`, which had no effect, and `close_images`, which always failed. Its old statistics have other names: use `annotation_counts_per_label`, `annotation_counts_per_key`, `annotation_counts_per_label_per_key` and `pixels` instead of `annotations_per_label`, `annotations_per_key`, `annotations_per_label_per_key` and `pixels_count`. `MultiResWholeSlideImage` keeps its names.
 - **he_preprocessing v2**: Tissue filtering and `normalized` or `masked` blur need tiles of at least 21x21 pixels. `filters2apply` must contain all 15 settings of `he_preprocessing.pipeline.config.FilterConfig`, even for disabled filters; `stain_normalizer` and `stain_norm_reference` are optional, and unknown keys are rejected. Stain normalization needs a fitted he_preprocessing v2 normalizer, its `.npz` file, or reference CSVs in `stain_norm_reference`; old `.pickle` files are rejected. `stain_norm_mask` has the same 21x21 limit.
 
 ## Labels in `FeatureDatasetHDF5`
