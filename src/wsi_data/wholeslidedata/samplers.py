@@ -133,8 +133,6 @@ class MultiResSampleSampler(SampleSampler):
 
         label = dict()
         for key in pixel_spacings:
-            if key == "graph":
-                continue
             label[key] = self._patch_label_sampler.sample(
                 wsa=wsa,
                 point=point,
@@ -148,8 +146,7 @@ class MultiResSampleSampler(SampleSampler):
                 )
 
         for key in pixel_spacings:
-            if key != "graph":
-                data[key], label = self._apply_sample_callbacks(data[key], label)
+            data[key], label = self._apply_sample_callbacks(data[key], label)
 
         del_values = []
         for key in data:

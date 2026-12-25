@@ -208,7 +208,7 @@ class TestDefaultSpacing(SlideFolder):
                     np.testing.assert_array_equal(tile, other)
 
     def test_other_spacing_names_are_read_like_context(self) -> None:
-        for name in ("10x", "details"):
+        for name in ("10x", "details", "graph"):
             with self.subTest(name):
                 tiles, reads, _ = self.first_batch("mrwsi", spacing={"target": 0.5, name: 1.0})
                 self.assertEqual([tile.shape for tile in tiles], [(64, 64, 3)] * 2 + [(64, 64)] * 2)

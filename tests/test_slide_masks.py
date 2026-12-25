@@ -186,6 +186,34 @@ class TestSlideMasks(unittest.TestCase):
                             self.assertEqual(label.dtype, np.uint8)
                             self.assert_aligned(tile, label, border=2)
 
+    def test_sample_callbacks_treat_all_spacing_names_alike(self) -> None:
+        class Change:
+            calls = 0
+
+            def __call__(self, tile, labels):
+                self.calls += 1
+                return 255 - tile, {name: label + 1 for name, label in labels.items()}
+
+            def reset(self):
+                pass
+
+        for name in ("10x", "graph"):
+            with self.subTest(name):
+                shapes = {("target", 0.5): [(8, 8, 3)], (name, 0.75): [(8, 8, 3)]}
+                change = Change()
+                sampler = MultiResSampleSampler(
+                    MultiResPatchSampler(), SegmentationPatchLabelSampler(), shapes, sample_callbacks=[change]
+                )
+                slide = self.slide(MultiResWholeSlideImage)
+                tiles, labels = sampler.sample(slide, slide.annotation, (560, 480))
+                self.assertEqual(change.calls, 2)
+                for key in shapes:
+                    original, _ = self.read(MyWholeSlideImage, 560, 480, (8, 8), key[1])
+                    np.testing.assert_array_equal(tiles[key][(8, 8, 3)], 255 - original)
+                    # Each of the two calls gets the labels of both spacings, so 2 and 5 become 4 and 7.
+                    # Label 5 starts at x = 560, the centre, so both spacings show the same columns.
+                    np.testing.assert_array_equal(labels[key][(8, 8, 3)], [[4, 4, 4, 4, 7, 7, 7, 7]] * 8)
+
     def test_qupath_annotation(self) -> None:
         names = {2: "tumor", 5: "stroma"}
         features = [
