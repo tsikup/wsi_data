@@ -1,3 +1,4 @@
+"""Find slides and annotations, sample tiles with masks from them, and draw annotations on images."""
 from pathlib import Path
 from typing import Dict, List, Union
 
@@ -64,6 +65,51 @@ def create_batch_sampler(
     random_annotations: bool = False,
     seed=123,
 ):
+    """
+    Cut the annotations of many slides into tiles, and make samplers that read the tiles with their masks.
+
+    Slides and annotations belong together if their file names are equal without the extension. Slides without an
+    annotation file are left out with a warning. All slides are opened at once.
+
+    Every tile is used once, label by label in alphabetical order. Read the batches until the list is empty:
+
+    ```python
+    batch_sampler, reference_sampler, _ = create_batch_sampler("slides", "annotations", slide_extension=".tif")
+    while references := reference_sampler.batch():
+        images, masks = batch_sampler.batch(references)
+        tile = images[0][("target", 0.5)][(512, 512, 3)]
+    ```
+
+    :param slides_dir: folder with the slides. Files with "mask" in their name are left out.
+    :param annotations_dir: folder with the annotations. Files with "tif" in their name are left out.
+    :param image_files: slide file objects (not paths), instead of the folders; needs annotation_files. The folders,
+        extensions, stride_overlap_percentage, intersection_percentage and ratio are then not used.
+    :param annotation_files: WholeSlideAnnotationFile objects (not paths) for image_files. Each needs a parser that
+        cuts the annotations into tiles; otherwise there is one tile at the centre of each annotation.
+    :param slide_extension: text that the names of the slides must contain
+    :param ann_extension: extension of the annotation files. Only the value ".geojson" works.
+    :param file_type: "mrwsi" for spacings with names, "wsi" for one spacing
+    :param tile_size: width and height of a tile, in pixels at each spacing
+    :param stride_overlap_percentage: part of a tile that overlaps with the next one, from 0 to below 1
+    :param intersection_percentage: part of a tile, from 0 to 1, that must lie inside the annotation to keep it
+    :param batch_size: number of tiles in a batch
+    :param labels: number in the masks for each label; {"tissue": 0, "tumor": 1} by default. Pixels without annotation
+        are 0 too. Annotations with other labels are left out. With annotation_files the labels of their parser are
+        used; for a file without a parser object, the labels get the numbers 1, 2, ... in the order given here.
+    :param spacing: µm per pixel: a dictionary by name with "target" for "mrwsi", by default
+        {"target": 0.5, "context": 2.0}; a float for "wsi" (1.0, not 1), by default 0.5
+    :param ratio: spacing of the tiles divided by the spacing of level 0, for example 2 for 0.5 and 0.25. It sets
+        the size of the tiles on the slide, and is the same for all slides.
+    :param random_annotations: use the tiles of each label in random order
+    :param seed: seed for random_annotations; has no effect without it
+    :return: a tuple (batch_sampler, reference_sampler, batch_shape). `reference_sampler.batch()` chooses the next
+        tiles, and `batch_sampler.batch(references)` reads them. It returns two object arrays, images and masks, with
+        one dictionary {(name, spacing): {(tile_size, tile_size, 3): array}} for each tile; for "wsi" the first key is
+        only the spacing. Images are uint8 (tile_size, tile_size, 3), masks uint8 (tile_size, tile_size). To start
+        again, create new samplers: with random_annotations, `reset()` does not bring back the used tiles.
+    :raises ValueError: if file_type is not "mrwsi" or "wsi"
+    :raises TypeError: if image_files has slides that cannot be used with "wsi"
+    """
     _check_slide_type(file_type)
 
     if labels is None:
@@ -191,7 +237,17 @@ def factory_sources_from_paths(
     excludes: List[str],
     **kwargs,
 ):
-    """Files in the order of paths; filters and excludes are texts to look for in the file name."""
+    """
+    Files in the order of paths; filters and excludes are texts to look for in the file name.
+
+    :param cls: file class to create for each path
+    :param mode: mode of the files, such as "default"
+    :param paths: paths of the files; repeated ones are used once
+    :param filters: keep files with any of these texts in the file name; all if empty
+    :param excludes: leave out files with any of these texts in the file name
+    :param kwargs: other arguments for the file class, such as image_backend
+    :return: list of file objects
+    """
     files = []
     for path in dict.fromkeys(map(str, paths)):
         name = Path(path).name
@@ -215,9 +271,16 @@ def whole_slide_files_from_folder_factory(
     """
     Files of a folder, by extension in the order of the class's EXTENSIONS, then in natural order (2 before 10).
 
+    :param folder: folder to search
     :param file_type: "mrwsi", "wsi", "wsa" or a file class
+    :param mode: mode of the files, such as "default"
     :param filters: keep files with any of these texts in the file name; all if empty
     :param excludes: leave out files with any of these texts in the file name
+    :param recursive: also search the folders inside the folder
+    :param kwargs: other arguments for the file class: image_backend for slides, annotation_parser for annotations
+    :return: list of file objects
+    :raises ValueError: if file_type is not one of these
+    :raises NoSourceFilesInFolderError: if no file is found (an error of `sourcelib`)
     """
     class_type = FILE_TYPES.get(file_type) if isinstance(file_type, str) else file_type
     if not (isinstance(class_type, type) and issubclass(class_type, File)):
@@ -244,6 +307,15 @@ def get_annotation_mask(
     scale=1.0,
     relative_bounds: List[int] = [0, 0],
 ):
+    """
+    Draw annotations in white on a black image. Holes are filled too.
+
+    :param image: image that sets the size of the result; its content is not used
+    :param annotations: annotations to draw, in pixels of level 0
+    :param scale: number of pixels of the image for each pixel of level 0
+    :param relative_bounds: position (x, y) of the upper left corner of the image, in pixels of level 0
+    :return: a new RGB image (PIL)
+    """
     return draw_relative_annotations(
         image,
         annotations,
@@ -266,6 +338,20 @@ def draw_tiles(
     spacings_ratio=1.0,
     view_scale=1.0,
 ):
+    """
+    Draw square tiles on a copy of the image.
+
+    :param image: PIL image or NumPy array
+    :param annotation_centers: centres (x, y) of the tiles, for example in pixels of level 0
+    :param tile_size: width and height of a tile. It is multiplied by view_scale, but not by spacings_ratio.
+    :param outline_color: colour of the lines
+    :param fill_color: colour inside the tiles; None leaves them open
+    :param width: width of the lines in pixels
+    :param spacings_ratio: number to change the centres to the spacing of tile_size, for example 0.5 if the
+        centres are in pixels of 0.25 µm and the tiles in pixels of 0.5 µm
+    :param view_scale: number of image pixels for each pixel at the spacing of tile_size
+    :return: a new PIL image
+    """
     if isinstance(image, np.ndarray):
         image = Image.fromarray(image)
 
@@ -302,8 +388,21 @@ def draw_relative_annotations(
     """
     Draw annotations on a copy of the image, or on a black image with `mask_only`.
 
+    :param image: PIL image or NumPy array
+    :param annotations: annotations to draw, in pixels of level 0
+    :param use_base_coordinates: move every annotation so that its bounding box starts at (0, 0). This cannot be used
+        together with plot_mask.
+    :param scale: number of pixels of the image for each pixel of level 0
+    :param relative_bounds: position (x, y) subtracted from the coordinates before scale, usually the upper left corner
+        of the image in pixels of level 0
     :param plot_mask: draw the `mask_coordinates` of tiles from MaskedTiledAnnotationCallback instead of the
         whole tiles. What is already drawn inside their `mask_holes` stays; tiles can also lack `mask_holes`.
+        Without plot_mask, holes of annotations are not drawn and are filled too.
+    :param outline_color: colour of the lines; not used for points
+    :param fill_color: colour inside the outlines, and of points; None leaves outlines open
+    :param width: width of the lines in pixels
+    :param mask_only: draw on a black RGB image of the same size
+    :return: a new PIL image
     """
     if isinstance(image, np.ndarray):
         image = Image.fromarray(image)
@@ -389,6 +488,31 @@ def get_files(
     return_raw_annotation=False,
     segmentation_labels=None,
 ):
+    """
+    Find the slides and the annotations of two folders, and cut the annotations into tiles.
+
+    The two lists are sorted by extension, then by file name (2 before 10), but not matched: if an annotation file is
+    missing, the same position can hold different slides. Files are opened later, with `file.open()`.
+
+    :param slides_dir: folder with the slides. Files with "mask" in their name are left out. None gives no slides.
+    :param annotations_dir: folder with the annotations. Files with "tif" in their name are left out. None gives no
+        annotations.
+    :param tile_size: width and height of a tile, in pixels at the spacing at which the tiles will be read
+    :param labels: number for each label, {"tissue": 1} by default. Annotations with other labels are left out.
+    :param stride_overlap_percentage: part of a tile that overlaps with the next one, from 0 to below 1
+    :param intersection_percentage: part of a tile, from 0 to 1, that must lie inside the annotation to keep it
+    :param ratio: spacing of the tiles divided by the spacing of level 0, for example 2 for 0.5 and 0.25
+    :param file_type: "mrwsi" for MultiResWholeSlideImageFile, "wsi" for MyWholeSlideImageFile
+    :param slide_extension: text that the names of the slides must contain
+    :param ann_extension: extension of the annotation files. Only the value ".geojson" works.
+    :param tiled: if False, do not cut the annotations into tiles
+    :param return_raw_annotation: also return the annotation files without tiles, with segmentation_labels
+    :param segmentation_labels: labels for return_raw_annotation, {"tissue": 1, "tumor": 2} by default
+    :return: a tuple (slide files, annotation files), or with return_raw_annotation
+        (slide files, annotation files, annotation files without tiles). A list is None if its folder was not given.
+    :raises NoSourceFilesInFolderError: if a folder has no matching file (an error of `sourcelib`)
+    :raises ValueError: if file_type is wrong and slides_dir is given
+    """
     image_files = None
     annotation_files = None
     raw_annotation_files = None
@@ -463,6 +587,8 @@ def crop_data(data, output_shape):
     :param data: H,W or H,W,C; or with one (B,H,W,C) or two (B,N,H,W,C) dimensions before them
     :param output_shape: height and width of the result. If an odd number of pixels
         is cut, one more is cut at the end than at the start.
+    :return: the cut array, with the same number of dimensions
+    :raises ValueError: if data has fewer than 2 or more than 5 dimensions, or is smaller than output_shape
     """
     first = {2: 0, 3: 0, 4: 1, 5: 2}.get(len(data.shape))
     if first is None:

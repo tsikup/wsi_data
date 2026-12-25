@@ -1,3 +1,4 @@
+"""Open slides, and read tiles, masks and thumbnails from them."""
 import warnings
 from copy import copy
 from pathlib import Path
@@ -21,6 +22,16 @@ if TYPE_CHECKING:
 
 
 class MultiResWholeSlideImage(WholeSlideImage):
+    """
+    An opened slide that reads the same place at several spacings.
+
+    The properties about annotations use `annotation`, which can also be set later, for example to an opened annotation
+    file. Without it, `labels` is empty and the counts fail.
+
+    From WholeSlideImage of `wholeslidedata` it also has `spacings`, `shapes` and `downsamplings`, with one value for
+    each level, and `close()`.
+    """
+
     def __init__(
         self,
         path: Union[Path, str],
@@ -28,6 +39,13 @@ class MultiResWholeSlideImage(WholeSlideImage):
         annotation_path=None,
         labels=None,
     ):
+        """
+        :param path: the slide file
+        :param backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`
+        :param annotation_path: QuPath file (`.geojson`) with annotations, as text, not as a Path object
+        :param labels: has no effect: all labels of the annotation file are read, with numbers that can change from run
+            to run. To choose the numbers, open the file with a QuPathAnnotationParser and set `annotation`.
+        """
         super(MultiResWholeSlideImage, self).__init__(path=path, backend=backend)
 
         self.annotation = None
@@ -48,34 +66,51 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
     @property
     def labels(self):
+        """The label of every annotation, so a label can occur several times. An empty list without annotations."""
         if self.annotation is not None:
             return self.annotation.labels
         return []
 
     @property
     def annotation_counts(self):
+        """The number of annotations."""
         return annotation_utils.get_counts_in_annotations(self.annotation.annotations)
 
     @property
     def annotations_per_label(self) -> Dict[str, int]:
+        """The number of annotations for each label name."""
         return annotation_utils.get_counts_in_annotations(
             self.annotation.annotations, labels=self.labels
         )
 
     @property
     def pixels_count(self):
+        """
+        The area of all annotations together, in pixels of level 0. Places where annotations overlap count more
+        than once.
+        """
         return annotation_utils.get_pixels_in_annotations(self.annotation.annotations)
 
     @property
     def pixels_per_label(self) -> Dict[str, int]:
+        """The area of the annotations for each label name, in pixels of level 0."""
         return annotation_utils.get_pixels_in_annotations(
             self.annotation.annotations, labels=self.labels
         )
 
     def create_mask_sampler(self):
+        """Create the object that draws the masks. `get_data` does this when needed."""
         self.mask_sampler = AnnotationMaskSampler()
 
     def get_thumbnail(self, spacing=8):
+        """
+        Read the whole slide from one level, without resizing it.
+
+        :param spacing: wanted µm per pixel. The level is chosen as in `get_level_from_spacing`, so the image can be
+            larger or smaller than asked.
+        :return: a tuple (image, spacing, downsample): a uint8 RGB array (H,W,3), its real spacing, and the number of
+            level-0 pixels for each of its pixels, along one side
+        """
         spacing = self.get_real_spacing(spacing)
         downsample = self.get_downsampling_from_spacing(spacing)
         return self.get_slide(spacing=spacing), spacing, downsample
@@ -105,6 +140,15 @@ class MultiResWholeSlideImage(WholeSlideImage):
     def get_level_from_spacing(
         self, spacing: float, return_rescaling: bool = False
     ) -> Union[tuple[int, bool], int]:
+        """
+        Choose the level to read for a spacing: the closest one. If it differs by more than 30%, a warning is given, and
+        a level that is coarser than the spacing is replaced by the next finer one, if there is one.
+
+        :param spacing: wanted µm per pixel
+        :param return_rescaling: also return whether the tile must be resized, which is so if the difference is more
+            than 30%
+        :return: the level, or a tuple (level, resize)
+        """
         closest_level, rescale = self._find_level(spacing)
         if rescale:
             warnings.warn(
@@ -127,6 +171,13 @@ class MultiResWholeSlideImage(WholeSlideImage):
         return max(level, 0), rescale
 
     def get_real_spacing(self, spacing, return_rescaling: bool = False):
+        """
+        The spacing of the level that `get_level_from_spacing` chooses.
+
+        :param spacing: wanted µm per pixel
+        :param return_rescaling: also return whether a tile must be resized
+        :return: µm per pixel of the level, or a tuple (spacing, resize)
+        """
         level_rescaling = self.get_level_from_spacing(
             spacing, return_rescaling=return_rescaling
         )
@@ -195,17 +246,24 @@ class MultiResWholeSlideImage(WholeSlideImage):
         tuple[dict[Any, Union[Union[ndarray, ndarray], Any]], dict[Any, Any]],
         dict[Any, Union[Union[ndarray, ndarray], Any]],
     ]:
-        """Extracts multi-resolution patches/regions from the wholeslideimage
-        Args:
-            x (int): x value
-            y (int): y value
-            width (int): width of region
-            height (int): height of region
-            spacing (dict of str to float): spacing/resolution of each patch, by name, e.g. {"target": 0.5, "context": 2.0}
-            center (bool, optional): if x,y values are centres or top left coordinated. Defaults to True.
-            relative (bool, optional): if x,y values are a reference to the dimensions of the specified spacing. Defaults to False.
-        Returns:
-            np.ndarray: numpy patch
+        """
+        Read the same place at one or several spacings.
+
+        A level within 30% of a spacing is read as it is. Otherwise a finer level is read and resized, with a warning.
+
+        :param x: horizontal position of the tile
+        :param y: vertical position of the tile
+        :param width: width of each tile, in pixels at its spacing
+        :param height: height of each tile, in pixels at its spacing
+        :param spacing: µm per pixel of each tile, by name, e.g. {"target": 0.5, "context": 2.0}. One number is the same
+            as {"target": number}.
+        :param center: True if (x, y) is the centre of the tiles, False if it is the upper left corner
+        :param relative: False if (x, y) is in pixels of level 0, True if it is in pixels of the level that is read for
+            each tile. A number means pixels of the level for that spacing.
+        :param with_mask: also return masks, from `annotation`; needs center=True
+        :return: a dictionary of uint8 RGB arrays (height, width, 3) by name. With with_mask, a tuple of it and a
+            dictionary of masks: uint8 arrays (height, width) with the label at each pixel, and 0 without annotation.
+        :raises AssertionError: if a spacing is too fine for the slide, or with_mask is used without center
         """
 
         if not isinstance(spacing, dict):
@@ -236,6 +294,11 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
 
 class MyWholeSlideImage(MultiResWholeSlideImage):
+    """
+    An opened slide that reads one spacing at a time. Only `get_data` differs from MultiResWholeSlideImage: it returns
+    the tile itself, not a dictionary.
+    """
+
     def get_data(
         self,
         x: int,
@@ -247,19 +310,23 @@ class MyWholeSlideImage(MultiResWholeSlideImage):
         relative: bool = False,
         with_mask: bool = False,
     ) -> Union[ndarray, Tuple[ndarray, ndarray]]:
-        """Extracts a patch/region from the wholeslideimage
+        """
+        Read one tile.
 
-        Args:
-            x (int): x value
-            y (int): y value
-            width (int): width of region
-            height (int): height of region
-            spacing (float): spacing/resolution of the patch
-            center (bool, optional): if x,y values are centres or top left coordinated. Defaults to True.
-            relative (bool, optional): if x,y values are a reference to the dimensions of the specified spacing. Defaults to False.
+        A level within 30% of the spacing is read as it is. Otherwise a finer level is read and resized, with a warning.
 
-        Returns:
-            np.ndarray: numpy patch
+        :param x: horizontal position of the tile
+        :param y: vertical position of the tile
+        :param width: width of the tile, in pixels at the spacing
+        :param height: height of the tile, in pixels at the spacing
+        :param spacing: µm per pixel of the tile. A dictionary with one spacing is accepted too.
+        :param center: True if (x, y) is the centre of the tile, False if it is the upper left corner
+        :param relative: False if (x, y) is in pixels of level 0, True if it is in pixels of the level that is read. A
+            number means pixels of the level for that spacing.
+        :param with_mask: also return the mask, from `annotation`; needs center=True
+        :return: a uint8 RGB array (height, width, 3). With with_mask, a tuple of it and the mask: a uint8 array
+            (height, width) with the label at each pixel, and 0 without annotation.
+        :raises AssertionError: if the spacing is too fine for the slide, or with_mask is used without center
         """
 
         _spacing = copy(spacing)

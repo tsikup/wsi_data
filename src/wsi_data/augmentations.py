@@ -1,3 +1,4 @@
+"""Random changes of tiles for training, such as flips, rotations and changes of brightness and colour."""
 import os
 import random
 from typing import Dict, List, Union
@@ -53,10 +54,28 @@ def get_augmentor(
     split="train",
     additional_targets: Dict[str, str] = None,
 ):
-    """Resize a tile, replace its black background and, for training, augment it.
+    """
+    Resize a tile, replace its black background and, for training, augment it.
 
-    Flips and right-angle rotation (50% each) and brightness/contrast (30%) are on for training.
+    Flips and right-angle rotation (50% each) and brightness/contrast (30%) are on for training. A quarter of the
+    rotations are by 0 degrees.
     hsv, sharpen, noise (30% each) and affine (15%) are optional.
+
+    :param patch_size: length of the longest side of the result, in pixels; the other side keeps the proportions
+    :param enable_augmentation: if False, make no random changes, also for training
+    :param hsv: also change hue and saturation
+    :param affine: also scale, rotate up to 30 degrees, shear, and shift up to 10%
+    :param sharpen: also sharpen
+    :param noise: also add noise with a standard deviation of 3 to 7 grey levels
+    :param replace_background: replace completely black pixels by constant_pad_value
+    :param constant_pad_value: the new grey level (0 to 255) of the background, also for the borders that affine
+        makes. With replace_background=False these borders are 0. Later changes, such as brightness, can change these
+        values. In masks the borders are always 0.
+    :param split: "train", "val" or "test". Only "train" makes random changes.
+    :param additional_targets: names of further images and masks to change together with the main ones, for example
+        {"context": "image", "context_mask": "mask"}
+    :return: an albumentations Compose for uint8 RGB images (H,W,3) and masks. Call it with image=..., and optionally
+        mask=... and the names in additional_targets; it returns a dictionary with the same names.
     """
     assert split in ["train", "test", "val"]
 
@@ -103,6 +122,11 @@ def get_augmentor(
 
 
 class ReplaceBackgroundColor(ImageOnlyTransform):
+    """
+    An albumentations transform that replaces one exact colour, such as black, by another one. Masks do not
+    change.
+    """
+
     def __init__(
         self,
         old_color: Union[int, List[int]],
@@ -111,14 +135,28 @@ class ReplaceBackgroundColor(ImageOnlyTransform):
         *,
         p=1.0,
     ):
+        """
+        :param old_color: colour to replace: one number for all channels, or a list with a value for each channel
+        :param new_color: the new colour, in the same form
+        :param rgb: True for images with three channels, False for two. Only used for a colour given as one number.
+        :param p: probability to apply the transform
+        """
         super().__init__(p=p)
         self.old_color = to_tuple(old_color, shape=3 if rgb else 2)
         self.new_color = to_tuple(new_color, shape=3 if rgb else 2)
 
     def get_transform_init_args_names(self):
+        """Names of the arguments that albumentations shows and saves for this transform."""
         return "old_color", "new_color"
 
     def apply(self, img, **params):
+        """
+        Replace the colour in one image. albumentations calls this method.
+
+        :param img: image with the channels last (H,W,C)
+        :param params: values from albumentations, not used
+        :return: a changed copy, as uint8
+        """
         return np.array(
             replace_pixels(img, old_color=self.old_color, new_color=self.new_color)
         ).astype(np.uint8)

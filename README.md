@@ -165,6 +165,7 @@ image that you read yourself.
 
 ## More
 
+- [Website](https://tsikup.github.io/wsi_data/) with a description of every class and function
 - [What changed in 1.0.0](docs/migration.md), with details about each part
 - [Tests, dependencies and releases](docs/development.md)
 - License: [MIT](LICENSE)

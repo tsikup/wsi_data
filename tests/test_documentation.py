@@ -1,4 +1,5 @@
 """The examples in README.md run in order on a synthetic slide, and links between the documents work."""
+import ast
 import contextlib
 import io
 import json
@@ -82,6 +83,19 @@ class TestReadme(unittest.TestCase):
                         anchors = {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
                         self.assertIn(anchor, anchors)
         self.assertGreater(links, 5)
+
+
+class TestWebsite(unittest.TestCase):
+    def test_every_public_module_has_a_place(self) -> None:
+        pages = "\n".join(page.read_text() for page in (ROOT / "docs/api").glob("*.md"))
+        shown = re.findall(r"^::: (\S+)$", pages, re.M)
+        public = []
+        for path in (ROOT / "src").rglob("*.py"):
+            names = [node.name for node in ast.parse(path.read_text()).body
+                     if isinstance(node, (ast.ClassDef, ast.FunctionDef))]
+            if any(not name.startswith("_") for name in names):
+                public.append(".".join(path.relative_to(ROOT / "src").with_suffix("").parts))
+        self.assertEqual(sorted(shown), sorted(public))
 
 
 if __name__ == "__main__":

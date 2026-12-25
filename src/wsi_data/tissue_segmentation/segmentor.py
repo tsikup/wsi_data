@@ -60,9 +60,11 @@ class CNNTissueSegmentor:
         self.model.to(self.device).eval()
 
     def predict(self, image: np.ndarray) -> np.ndarray:
-        """Return a ``uint8`` mask ``(H, W)``, 1 for tissue, of a ``uint8`` RGB image ``(H, W, 3)``.
+        """Find the tissue in one image.
 
-        Use an image at the resolution the weights were made for.
+        :param image: ``uint8`` RGB image ``(H, W, 3)``, at the resolution the weights were made for
+        :return: a ``uint8`` mask ``(H, W)``, 1 for tissue
+        :raises ValueError: if the image has another type or shape, or is empty
         """
         if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3 or 0 in image.shape:
             raise ValueError(f"Expected a uint8 RGB image (H, W, 3), got {image.dtype} with shape {image.shape}")

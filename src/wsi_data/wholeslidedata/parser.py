@@ -1,3 +1,4 @@
+"""Reads annotations exported from QuPath."""
 import warnings
 
 from shapely import geometry
@@ -20,6 +21,9 @@ class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
     Reads QuPath files like the parser of `wholeslidedata`, and closes outlines that were saved without closing them
     (LineString), such as those drawn with the line tool. Those without an area, for example with only two points, are
     left out. A warning gives the number of both.
+
+    Create it with `labels`, for example {"tumor": 1}, and optionally `callbacks`, such as
+    (MaskedTiledAnnotationCallback(...),). Annotations with other labels are left out.
     """
 
     def _is_unclosed(self, feature, names):

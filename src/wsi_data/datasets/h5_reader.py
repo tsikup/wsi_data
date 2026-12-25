@@ -1,3 +1,4 @@
+"""Reads and checks the labels stored in HDF5 files."""
 from __future__ import annotations
 
 from typing import Any

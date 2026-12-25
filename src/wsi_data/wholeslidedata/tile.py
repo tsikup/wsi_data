@@ -1,3 +1,4 @@
+"""Plan which pixels of a slide to read for a tile at a given spacing."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 import warnings
@@ -5,6 +6,19 @@ import warnings
 
 @dataclass(frozen=True)
 class TilePlan:
+    """
+    What to read from a slide for one tile.
+
+    :ivar level: level to read
+    :ivar native_spacing: spacing of this level, in µm per pixel
+    :ivar read_width: width to read, in pixels of this level
+    :ivar read_height: height to read, in pixels of this level
+    :ivar x0: left side of the tile, in pixels of level 0
+    :ivar y0: upper side of the tile, in pixels of level 0
+    :ivar width0: width of the tile, in pixels of level 0
+    :ivar height0: height of the tile, in pixels of level 0
+    """
+
     level: int
     native_spacing: float
     read_width: int
@@ -27,32 +41,28 @@ def plan_tile(
     center: bool = True,
     relative: bool = False,
 ) -> TilePlan:
-    """Plan a single-level tile read and its level-0 bounding box.
+    """
+    Plan a single-level tile read and its level-0 bounding box.
 
-    Assumes a valid pyramid: ``spacings`` is a non-empty, positive, sorted
-    sequence with matching backend ``downsamplings`` of the same length.
+    The level with the spacing closest to ``spacing`` is read; if two are equally close, the finer one. If it differs by
+    more than 30%, a warning is given and the tile must be resized after reading: a level that is coarser than
+    ``spacing`` is replaced by the next finer one, and ``read_width`` and ``read_height`` are ``width`` and ``height``
+    multiplied by ``spacing / native_spacing``, rounded down. Otherwise they are ``width`` and ``height``.
 
-    Coordinate convention:
-    - Selects the level with spacing closest to ``spacing`` (breaking ties in
-      favor of the lower level index).
-    - If ``abs(spacings[level] - spacing) > spacing * 0.3``, decrements
-      ``level`` by 1 when ``spacings[level] > spacing`` (clamped to 0), emits a
-      ``UserWarning``, computes ``factor = spacing / native_spacing`` (raising
-      ``AssertionError('Scaling factor must be > 1')`` unless ``factor > 1``),
-      and scales the read size to ``(int(width * factor), int(height * factor))``
-      before applying centering and computing the level-0 footprint. Otherwise,
-      keeps ``(width, height)`` unchanged at the selected native level.
-    - If ``relative`` is True, ``(x, y)`` are in the selected native level and
-      are converted to level-0 by multiplying by ``int(downsamplings[level])``;
-      otherwise ``(x, y)`` are already in level-0 coordinates.
-    - If ``center`` is True, ``(x, y)`` denotes the tile center, so
-      ``(read_width // 2) * int(downsamplings[level])`` and
-      ``(read_height // 2) * int(downsamplings[level])`` are subtracted to
-      produce the top-left level-0 origin ``(x0, y0)``; otherwise ``(x0, y0)``
-      is already the top-left origin.
-    - ``(width0, height0)`` follow the integer level-0 coordinate convention
-      ``(read_width * int(downsamplings[level]), read_height * int(downsamplings[level]))``
-      rather than exact physical fractional coverage.
+    Positions and sizes at level 0 use the downsampling of the level rounded down to a whole number, so they can differ
+    a little from the exact physical size.
+
+    :param x: horizontal position of the tile
+    :param y: vertical position of the tile
+    :param width: width of the tile, in pixels at ``spacing``
+    :param height: height of the tile, in pixels at ``spacing``
+    :param spacing: µm per pixel of the tile
+    :param spacings: spacing of each level of the slide, sorted from fine to coarse
+    :param downsamplings: downsampling of each level compared with level 0, in the same order
+    :param center: True if ``(x, y)`` is the centre of the tile, False if it is the upper left corner
+    :param relative: False if ``(x, y)`` is in pixels of level 0, True if it is in pixels of the level that is read
+    :return: the plan
+    :raises AssertionError: if the tile must be resized but the slide has no finer level
     """
     level = min(range(len(spacings)), key=lambda idx: abs(spacings[idx] - spacing))
     rescale = abs(spacings[level] - spacing) > spacing * 0.3
@@ -97,7 +107,24 @@ def plan_tile_at_level(
     center: bool = True,
     relative: bool = False,
 ) -> TilePlan:
-    """Plan a tile read as in :func:`plan_tile`, for a level that is already chosen."""
+    """
+    Plan a tile read as in `plan_tile`, for a level that is already chosen.
+
+    :param x: horizontal position of the tile
+    :param y: vertical position of the tile
+    :param width: width of the tile, in pixels at ``spacing``
+    :param height: height of the tile, in pixels at ``spacing``
+    :param spacing: µm per pixel of the tile
+    :param level: level to read
+    :param rescale: True if the tile will be resized after reading, so that more pixels are read. If False, ``width``
+        and ``height`` are read as they are.
+    :param spacings: spacing of each level of the slide
+    :param downsamplings: downsampling of each level compared with level 0, in the same order
+    :param center: True if ``(x, y)`` is the centre of the tile, False if it is the upper left corner
+    :param relative: False if ``(x, y)`` is in pixels of level 0, True if it is in pixels of ``level``
+    :return: the plan
+    :raises AssertionError: if ``rescale`` is True but the level is not finer than ``spacing``
+    """
     native_spacing = float(spacings[level])
     read_width = width
     read_height = height

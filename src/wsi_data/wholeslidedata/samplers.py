@@ -1,3 +1,7 @@
+"""
+Choose annotations one by one, and read a tile and its mask for each of them. `create_batch_sampler` connects these
+classes; use them directly only for another combination.
+"""
 from typing import Union, Dict
 
 import cv2
@@ -15,7 +19,13 @@ from .files import MultiResWholeSlideImageFile
 
 
 class MultiResPatchSampler:
+    """Reads the tiles around one point at several spacings."""
+
     def __init__(self, center=True, relative=False):
+        """
+        :param center: True if the point is the centre of the tile, False if it is the upper left corner
+        :param relative: False if the point is in pixels of level 0, True if it is in pixels of the level that is read
+        """
         self._center = center
         self._relative = relative
 
@@ -26,13 +36,32 @@ class MultiResPatchSampler:
         size,
         pixel_spacings,
     ):
+        """
+        Read the tiles. A slide given as a file is opened and closed again.
+
+        :param image: an opened slide, or a slide file
+        :param point: position (x, y) of the tile
+        :param size: (width, height) of every tile, in pixels at its spacing
+        :param pixel_spacings: µm per pixel for each name, for example {"target": 0.5, "context": 2.0}
+        :return: a tuple of two dictionaries by name: the tiles, as uint8 arrays (height, width, 3), and the
+            downsampling of the level that each was read from, compared with level 0
+        """
         patch, ratio, _ = self.sample_with_read_sizes(
             image, point, size, pixel_spacings
         )
         return patch, ratio
 
     def sample_with_read_sizes(self, image, point, size, pixel_spacings):
-        """As sample(), and the (width, height) read from the slide for each spacing."""
+        """
+        As `sample()`, with the same arguments, and also give the size that was read.
+
+        :param image: the opened slide, or its file
+        :param point: position (x, y); see `center` and `relative`
+        :param size: (width, height) of the tiles, in pixels at each spacing
+        :param pixel_spacings: µm per pixel, by name
+        :return: a tuple (tiles, sizes): the result of `sample()`, and the (width, height) read from the slide for each
+            spacing
+        """
         image_opened = isinstance(image, MultiResWholeSlideImage)
 
         if not image_opened:
@@ -76,6 +105,8 @@ class MultiResPatchSampler:
 
 
 class MultiResSampleSampler(SampleSampler):
+    """Reads the tiles and the masks around one point at several spacings."""
+
     def __init__(
         self,
         patch_sampler: MultiResPatchSampler,
@@ -83,12 +114,31 @@ class MultiResSampleSampler(SampleSampler):
         batch_shape: BatchShape,
         sample_callbacks=None,
     ):
+        """
+        :param patch_sampler: reads the tiles
+        :param patch_label_sampler: makes the masks, for example an AnnotationMaskSampler
+        :param batch_shape: the spacings as pairs (name, µm per pixel), one of them named "target", and the shapes
+            (width, height, channels). The shape of "target" is used for all spacings.
+        :param sample_callbacks: objects called after reading, once for each spacing, with its tile and the dictionary
+            of all masks; they return both. They also need a `reset` method.
+        """
         self._batch_shape = batch_shape
         self._patch_sampler = patch_sampler
         self._patch_label_sampler = patch_label_sampler
         self._sample_callbacks = sample_callbacks
 
     def sample(self, wsi: MultiResWholeSlideImage, wsa: WholeSlideAnnotation, point):
+        """
+        Read the tiles and the masks around one point.
+
+        :param wsi: the opened slide
+        :param wsa: its opened annotations
+        :param point: centre (x, y) of the tile, in pixels of level 0. The patch sampler must have center=True and
+            relative=False; otherwise the masks do not fit the tiles.
+        :return: a tuple (tiles, masks) of dictionaries {(name, spacing): {shape: array}}. A tile is a uint8 array
+            (height, width, 3), a mask a uint8 array (height, width).
+        :raises AssertionError: if no spacing is named "target"
+        """
         x_samples = self._init_samples()
         y_samples = self._init_samples()
 
@@ -171,7 +221,11 @@ class MultiResSampleSampler(SampleSampler):
 
 
 class SingleResSampleSampler(MultiResSampleSampler):
-    """Tiles and labels of one resolution, resized to the asked spacing like those of several resolutions."""
+    """
+    Tiles and labels of one resolution, resized to the asked spacing like those of several resolutions.
+
+    The spacing is a single number here, not a pair (name, spacing).
+    """
 
     # Keyed by spacing alone, not by (name, spacing).
     sample = SampleSampler.sample
@@ -183,7 +237,16 @@ class SingleResSampleSampler(MultiResSampleSampler):
 
 
 class RandomOneTimeAnnotationSampler(AnnotationSampler):
+    """
+    Chooses the annotations of a label in random order, each only once. `next(sampler)(label)` gives the number of the
+    next annotation, or None if all were used.
+    """
+
     def __init__(self, counts_per_label, seed):
+        """
+        :param counts_per_label: number of annotations for each label name
+        :param seed: seed of the random order
+        """
         super().__init__(counts_per_label=counts_per_label, seed=seed)
         self._counters = {label: 0 for label in self._counts_per_label.keys()}
         self._counts = {
@@ -203,14 +266,28 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
         pass
 
     def update(self, data):
+        """Do nothing. The other samplers of `wholeslidedata` have this method too."""
         pass
 
     def reset(self):
+        """
+        Start the random numbers again from the seed. Annotations that were used stay used: create a new sampler to use
+        them again.
+        """
         self.set_seed()
 
 
 class OrderedLabelOneTimeSampler(LabelSampler):
+    """
+    Gives the label of each annotation once: all of the first label, then all of the next one, in alphabetical order.
+    At the end, `next(sampler)` gives None instead of stopping. The length is the number of annotations.
+    """
+
     def __init__(self, annotations_per_label: dict[str, int], seed: int = 123):
+        """
+        :param annotations_per_label: number of annotations for each label name
+        :param seed: has no effect, because the order is fixed
+        """
         labels = [
             [
                 label,
@@ -233,16 +310,30 @@ class OrderedLabelOneTimeSampler(LabelSampler):
             return None
 
     def reset(self):
+        """Start again with the first label."""
         self._labels_cycle = iter(self._labels)
 
     def update(self, batch):
+        """Do nothing. The other samplers of `wholeslidedata` have this method too."""
         pass
 
 
 class BatchOneTimeReferenceSampler(BatchReferenceSampler):
+    """
+    Chooses the annotations for each batch, until the label sampler has no more labels. The length is the number of
+    annotations, not of batches.
+    """
+
     def __init__(
         self, dataset, batch_size, label_sampler, annotation_sampler, point_sampler
     ):
+        """
+        :param dataset: the slides and annotations, for example a MultiResWholeSlideDataSet
+        :param batch_size: number of annotations in a batch
+        :param label_sampler: gives the next label, or None at the end, such as OrderedLabelOneTimeSampler
+        :param annotation_sampler: chooses an annotation of this label
+        :param point_sampler: chooses a point in the annotation, such as its centre
+        """
 
         super(BatchOneTimeReferenceSampler, self).__init__(
             dataset, batch_size, label_sampler, annotation_sampler, point_sampler
@@ -255,6 +346,12 @@ class BatchOneTimeReferenceSampler(BatchReferenceSampler):
             return None
 
     def batch(self):
+        """
+        Choose the next annotations. Nothing is read from the slides here.
+
+        :return: a list of dictionaries with `reference`, which names the file and the annotation, and `point`, the (x,
+            y) in pixels of level 0. The last batch can be shorter; after it, the list is empty.
+        """
         batch = []
         for _ in range(self._batch_size):
             # get next label

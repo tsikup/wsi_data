@@ -1,3 +1,4 @@
+"""Cut annotations into tiles, and draw masks from the annotations."""
 import copyreg
 from copy import copy
 from typing import List
@@ -46,6 +47,11 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
     from them. Put callbacks that scale or replace annotations before this one: after it, they lose this list, and
     masks show whole tiles. Moving all annotations afterwards (OffsetAnnotationCallback) is fine.
 
+    :param tile_size: width and height of a tile, in pixels at the spacing at which the tiles will be read
+    :param label_names: labels to cut into tiles, capitals do not matter. Other annotations stay whole.
+    :param ratio: that spacing divided by the spacing of level 0; tiles are `int(tile_size * ratio)` pixels of level 0
+    :param overlap: pixels shared by neighbouring tiles, at the same spacing as tile_size
+    :param intersection_percentage: see full_coverage; not used without it
     :param full_coverage: keep only tiles covered by at least `intersection_percentage` (0 to 1)
     :param only_intersection: leave out tiles that do not meet the annotation. The others stay full
         tiles; one that only touches the border is kept, with empty `mask_coordinates`.
@@ -115,6 +121,15 @@ class AnnotationMaskSampler(SegmentationPatchLabelSampler):
     """
 
     def sample(self, wsa, point, size, ratio):
+        """
+        Draw the mask of one tile. Where annotations overlap, the highest label is used by default.
+
+        :param wsa: the opened annotations of the slide
+        :param point: centre (x, y) of the tile, in pixels of level 0
+        :param size: (width, height) of the mask in pixels
+        :param ratio: number of level-0 pixels for each pixel of the mask, along one side
+        :return: uint8 array (height, width)
+        """
         tiled = _before_tiling(getattr(wsa, "annotations", ()))
         if tiled:
             source_annotations, moved = tiled
