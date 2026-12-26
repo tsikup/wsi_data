@@ -114,6 +114,13 @@ class TestUnclosedOutlines(unittest.TestCase):
         self.assert_shapes(annotations, geometry.Polygon(OPEN))
         self.assertEqual(len(texts), 1)
 
+    def test_a_file_without_classes_has_one_label(self) -> None:
+        shapes = [polygon(SQUARE, name=None), line(OPEN, None), {**polygon(CROSSING[:3]), "properties": None}]
+        annotations, texts = self.parse(*shapes, feature("Point", [1, 1], None), labels=None)
+        self.assertEqual([(a.label.name, a.label.value) for a in annotations], [("annotation", 1)] * 3)
+        self.assertIn("1 unclosed outlines were closed, 0 without an area", texts[0])
+        self.assertEqual(self.parse(*shapes)[0], [])
+
     def test_points_are_still_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "point"):
             self.parse(feature("Point", [1, 1]))

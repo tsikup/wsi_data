@@ -571,7 +571,9 @@ class DatasetHDF5(_OpenH5File, Dataset):
     - The image is a float32 tensor (C,H,W) for images stored as uint8 (H,W,C); their values are scaled to 0 to 1.
       Other types are not scaled.
     - A mask is a uint8 tensor (H,W,C). A mask stored as (H,W) becomes (H,W,1); one stored as (C,H,W) stays so.
-    - A class label is a tensor with the stored type, of shape (1,) for one number for each image.
+    - A class label is a tensor of shape (1,) with the stored type. One label in the file is the label of the whole
+      slide, and every image returns it. To label each image, store as many labels as images. A label is one value;
+      store other kinds of labels in their own columns.
 
     With several resolutions, the image and the mask are dictionaries of these tensors, by name. The class label is not.
 
@@ -600,17 +602,18 @@ class DatasetHDF5(_OpenH5File, Dataset):
             keys containing "_mask" raise ValueError; the names in the file are free.
         :param transform: albumentations Compose for the image and its mask, called before the conversion to tensors, so
             it must return NumPy arrays. With several resolutions it must declare the others, for example
-            additional_targets={"context": "image", "context_mask": "mask"}: this is not checked, and images and masks
-            that are not declared are returned without the transform.
+            additional_targets={"context": "image", "context_mask": "mask"} (masks only if they are returned).
         :param mask_transform: albumentations Compose for the masks only, after transform. It gets each mask as `image`.
         :param channels_last: return images, and masks stored as (C,H,W), with the channels at the last index
-        :param segmentation: True if the labels are masks, False if they are class labels. If the column of class labels
-            is shorter than the images, the images without a label of their own get the first label.
+        :param segmentation: True if the labels are masks, False if they are class labels: one label for the whole
+            slide, or one for each image
         :param image_only: return only images
         :param merge_labels: segmentation only, new label for each old label, e.g. {4: 1, 3: 1}.
             All rules apply to the stored labels (as uint8), not to the result of another rule:
             {1: 2, 2: 3} changes 1 to 2 and 2 to 3, and {1: 2, 2: 1} swaps the two labels.
             If two old labels are the same as uint8, such as -1 and 255, the first rule is used
+        :raises ValueError: if a name in data_cols is not allowed, the number of class labels is neither 1 nor the
+            number of images, a class label has several values, or the transform would skip an image or a mask
         """
         self.h5_dataset = None
         self.images = None
@@ -646,9 +649,68 @@ class DatasetHDF5(_OpenH5File, Dataset):
                 self.labels_shape = (
                     f[self.data_cols["labels"][self.base_key]].shape[1:] if self.segmentation else 1
                 )
+                if not self.segmentation:
+                    self._check_class_labels(f)
 
         self.transform = transform
         self.mask_transform = mask_transform
+
+    def _check_class_labels(self, file):
+        """Raise unless there is one class label for the slide or one for each image, each of one value."""
+        column = self.data_cols["labels"]
+        if column is None:
+            raise ValueError("Class labels need the name of a column in data_cols['labels'], or use image_only=True.")
+        shape = file[column].shape
+        if not shape or shape[0] not in (1, self.dataset_size):
+            raise ValueError(
+                f"The column {column!r} must have 1 label for the slide or {self.dataset_size} labels, one for each "
+                f"image, but its shape is {shape}."
+            )
+        if any(size != 1 for size in shape[1:]):
+            raise ValueError(
+                f"Each class label must be one value, but the shape of the column {column!r} is {shape}. Store other "
+                "kinds of labels in their own columns."
+            )
+
+    @property
+    def transform(self):
+        """The albumentations Compose, or None. A new one is checked when it is set."""
+        return self._transform
+
+    @transform.setter
+    def transform(self, transform):
+        """
+        Set the transform.
+
+        :param transform: albumentations Compose, or None for no changes
+        :raises ValueError: with several resolutions, if it is not a Compose, or would skip an image or a mask
+        """
+        self._check_transform(transform)
+        self._transform = transform
+
+    def _check_transform(self, transform):
+        """Raise if some images or masks of an item would not go through the transform."""
+        if transform is None or not self.multiresolution:
+            return
+        if not isinstance(transform, A.Compose):
+            raise ValueError(
+                "Several resolutions need an albumentations.Compose transform, so that all images and masks are "
+                "changed together."
+            )
+        needed = {}
+        for key in self.data_cols:
+            if key in ("labels", "target"):  # the target is the main input
+                continue
+            needed[key] = "image"
+            if self.segmentation and not self.image_only:
+                needed[f"{key}_mask"] = "mask"
+        declared = transform.additional_targets or {}
+        missing = {key: kind for key, kind in needed.items() if declared.get(key) != kind}
+        if missing:
+            raise ValueError(
+                f"The transform would skip some inputs. Create it with additional_targets={needed}; "
+                f"missing: {missing}."
+            )
 
     def open_hdf5(self):
         """Open the file. Reading an item does this when needed."""
@@ -885,10 +947,8 @@ class DatasetHDF5(_OpenH5File, Dataset):
                 else:
                     label = self.labels[i]
             else:
-                try:
-                    label = np.array(self.labels[i])
-                except IndexError:
-                    label = np.array(self.labels[0])
+                # One label belongs to the whole slide.
+                label = np.array(self.labels[0 if len(self.labels) == 1 else i])
 
             if not self.segmentation and label.shape == ():
                 label = label.reshape(-1)
@@ -1023,7 +1083,8 @@ class ClassificationDatasetHDF5(DatasetHDF5):
     """
     A DatasetHDF5 that returns images and class labels. Use it to train a model that gives one label to each tile.
 
-    An item is a tuple (image, label).
+    An item is a tuple (image, label). One label in the file is the label of the whole slide, and every image returns
+    it. To label each image, store as many labels as images; any other number raises ValueError.
     """
 
     def __init__(

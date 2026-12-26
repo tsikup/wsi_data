@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wsi_data"
-version = "1.0.0"
+version = "1.0.1"
 description = "Python tools that cut very large microscope images of tissue into small image tiles, with matching labels, for training AI models."
 readme = "README.md"
 requires-python = ">=3.11"

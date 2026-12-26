@@ -1,6 +1,7 @@
 """Items and batches of the HDF5 image datasets, on synthetic 6x4 tiles."""
 import itertools
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -10,7 +11,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from wsi_data.datasets.h5_datasets import DatasetHDF5
+from wsi_data.datasets.h5_datasets import ClassificationDatasetHDF5, DatasetHDF5
 
 IMAGES = {
     1: {"images": "x_target"},
@@ -133,6 +134,81 @@ class TestItems(unittest.TestCase):
     def test_class_labels_stored_as_a_column(self) -> None:
         ((_, labels),) = DataLoader(self.open(1, "labels_column", segmentation=False), batch_size=3)
         self.assertEqual((labels.dtype, labels.tolist()), (torch.int64, [[300], [-1], [2]]))
+
+    def test_one_label_belongs_to_the_whole_slide(self) -> None:
+        self.add_labels([7])
+        for resolutions in (1, 2):
+            with self.subTest(resolutions=resolutions):
+                dataset = self.open(resolutions, "classes", segmentation=False)
+                ((_, labels),) = DataLoader(dataset, batch_size=3)
+                self.assertEqual(labels.tolist(), [[7], [7], [7]])
+                self.assertEqual(dataset[-1][1].tolist(), [7])
+
+    def test_other_numbers_of_class_labels_are_rejected(self) -> None:
+        for labels in ([], [1, 2], [1, 2, 3, 4], 5):  # there are 3 images
+            self.add_labels(labels)
+            columns = {**IMAGES[1], "labels": "classes"}
+            message = f"'classes' must have 1 label for the slide or 3 labels.*{re.escape(str(np.shape(labels)))}"
+            with self.subTest(labels=labels):
+                with self.assertRaisesRegex(ValueError, message):
+                    self.open(1, "classes", segmentation=False)
+                with self.assertRaisesRegex(ValueError, message):
+                    ClassificationDatasetHDF5(self.data_dir, "tiles.h5", columns, transform=None)
+        with self.assertRaisesRegex(ValueError, "name of a column"):
+            ClassificationDatasetHDF5(self.data_dir, "tiles.h5", {**IMAGES[1], "labels": None}, transform=None)
+
+    def test_a_class_label_is_one_value(self) -> None:
+        for labels in ([[0, 1, 0]], [[0, 1], [1, 0], [1, 1]]):  # for the slide, and for each of the 3 images
+            self.add_labels(labels)
+            with self.subTest(labels=labels), self.assertRaisesRegex(ValueError, "one value.*'classes'"):
+                self.open(1, "classes", segmentation=False)
+        self.add_labels([[7]])
+        self.assertEqual([label.tolist() for _, label in self.open(1, "classes", segmentation=False)], [[7]] * 3)
+
+    def add_labels(self, labels) -> None:
+        with h5py.File(Path(self.data_dir) / "tiles.h5", "a") as f:
+            f.pop("classes", None)
+            f["classes"] = np.array(labels, np.int64)
+
+    def test_every_input_must_be_declared_in_the_transform(self) -> None:
+        def flip(**targets):
+            return A.Compose([A.HorizontalFlip(p=1)], additional_targets=targets)
+
+        image, both = {"context": "image"}, {"context": "image", "context_mask": "mask"}
+        for labels, settings, enough, wrong in (
+            (MASKS[2], {}, both, ({}, image, {"context_mask": "mask"}, {**both, "context_mask": "image"})),
+            ("labels_int64", {"segmentation": False}, image, ({}, {"context": "mask"})),
+            (None, {}, image, ({}, {"context": "mask"})),
+        ):
+            dataset = self.open(2, labels, **settings)
+            columns = dataset.data_cols
+            for transform in (*(flip(**targets) for targets in wrong), A.HorizontalFlip(p=1)):
+                with self.subTest(labels=labels, transform=transform):
+                    with self.assertRaisesRegex(ValueError, "additional_targets|albumentations.Compose"):
+                        DatasetHDF5(self.data_dir, "tiles.h5", columns, transform, image_only=labels is None, **settings)
+                    with self.assertRaisesRegex(ValueError, "additional_targets|albumentations.Compose"):
+                        dataset.transform = transform
+                    self.assertIsNone(dataset.transform)
+            with self.subTest(labels=labels, transform="enough"):
+                dataset.transform = flip(**enough)
+                item = dataset[1]
+                images = item if labels is None else item[0]
+                for key, column in IMAGES[2].items():
+                    np.testing.assert_array_equal(
+                        np.rint(images[key].numpy() * 255), np.moveaxis(self.stored[column][1][:, ::-1], -1, 0)
+                    )
+                if labels == MASKS[2]:
+                    for key, column in MASKS[2].items():
+                        np.testing.assert_array_equal(item[1][key].numpy()[..., 0], self.stored[column][1][:, ::-1])
+
+    def test_one_resolution_accepts_any_transform(self) -> None:
+        dataset = self.open(1, MASKS[1])
+        dataset.transform = A.HorizontalFlip(p=1)
+        image, mask = dataset[1]
+        np.testing.assert_array_equal(mask.numpy()[..., 0], self.stored["y_target"][1][:, ::-1])
+        np.testing.assert_array_equal(
+            np.rint(image.numpy() * 255), np.moveaxis(self.stored["x_target"][1][:, ::-1], -1, 0)
+        )
 
     def test_stored_mask_layouts(self) -> None:
         for resolutions in (1, 2):
