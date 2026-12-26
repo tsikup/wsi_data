@@ -3,6 +3,7 @@ import warnings
 
 from shapely import geometry
 from shapely.ops import polygonize, unary_union
+from wholeslidedata.annotation.labels import Labels
 from wholeslidedata.interoperability.qupath import parser as qupath
 
 from .callbacks import _polygons
@@ -16,6 +17,21 @@ def _closed(points):
     return [area for area in _polygons(enclosed) if area.area >= 1]  # a shaky line can enclose specks
 
 
+def _class_name(feature):
+    """The QuPath class in small letters, or None."""
+    try:
+        return feature["properties"]["classification"]["name"].lower() or None
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+def _with_class(feature, name):
+    """The outline with a class. Other shapes, such as points, stay without one, so they are left out."""
+    if feature["geometry"]["type"].lower() not in ("polygon", "multipolygon", "linestring"):
+        return feature
+    return {**feature, "properties": {**(feature.get("properties") or {}), "classification": {"name": name}}}
+
+
 class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
     """
     Reads QuPath files like the parser of `wholeslidedata`, and closes outlines that were saved without closing them
@@ -26,8 +42,11 @@ class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
     `wholeslidedata`.
 
     :param labels: number for each label to read, for example {"tumor": 1}, or a list of names, which get the numbers 1,
-        2, ... in this order. Annotations with other labels are left out. Capitals do not matter. By default all labels
-        are read, with numbers from 0 that can change from run to run. The label with number 0 cannot be seen in a mask.
+        2, ... in this order. Annotations with other labels are left out. Capitals do not matter. The label with number
+        0 cannot be seen in a mask. By default the QuPath classes of the file are the labels, with the numbers 1, 2, ...
+        in alphabetical order, and annotations without a class are left out. If no annotation has a class, all of them
+        get the label "annotation", with number 1. A label can then have another number in another file, so give the
+        labels if you read several files.
     :param renamed_labels: new name for each number in `labels`, for example {"tissue": 1}. It must have every number
         that occurs; a missing one is a KeyError. No label is renamed by default.
     :param sample_label_names: names of the labels to choose tiles from, in small letters. The others are read too, and
@@ -40,16 +59,23 @@ class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
         overlap. By default that is the one with the highest number.
     """
 
+    @staticmethod
+    def get_available_labels(opened_annotation):
+        """
+        The labels of an opened file, used if no labels were given.
+
+        :param opened_annotation: list of the features in the file
+        :return: the QuPath classes in small letters, numbered 1, 2, ... in alphabetical order
+        """
+        return Labels.create(sorted({name for feature in opened_annotation if (name := _class_name(feature))}))
+
     def _is_unclosed(self, feature, names):
-        if feature["geometry"]["type"].lower() != "linestring":
-            return False
-        try:
-            return feature["properties"]["classification"]["name"].lower() in names
-        except (KeyError, TypeError, AttributeError):  # no label
-            return False
+        return feature["geometry"]["type"].lower() == "linestring" and _class_name(feature) in names
 
     def _open_annotation(self, path):
         data = super()._open_annotation(path)
+        if self._labels is None and not any(map(_class_name, data)):
+            data = [_with_class(feature, "annotation") for feature in data]
         names = self._get_labels(data).names
         features, closed, left_out = [], 0, 0
         for feature in data:

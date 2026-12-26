@@ -21,6 +21,17 @@ if TYPE_CHECKING:
     from ..tissue_segmentation import CNNTissueSegmentor
 
 
+class _SlideAnnotationParser(QuPathAnnotationParser):
+    """Raises a clear error if nothing is found; WholeSlideAnnotation fails later with an unclear one."""
+
+    def parse(self, path, spacing=None):
+        annotations = super().parse(path, spacing)
+        if not annotations:
+            wanted = "" if self._labels is None else f" with the labels {self._labels.names}"
+            raise ValueError(f"{path} has no annotations{wanted}")
+        return annotations
+
+
 class MultiResWholeSlideImage(WholeSlideImage):
     """
     An opened slide that reads the same place at several spacings. For one spacing, MyWholeSlideImage is simpler.
@@ -43,8 +54,10 @@ class MultiResWholeSlideImage(WholeSlideImage):
         :param path: the slide file
         :param backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`
         :param annotation_path: QuPath file (`.geojson`) with annotations, as text, not as a Path object
-        :param labels: has no effect: all labels of the annotation file are read, with numbers that can change from run
-            to run. To choose the numbers, open the file with a QuPathAnnotationParser and set `annotation`.
+        :param labels: number in the masks for each label to read, for example {"tumor": 1}. Annotations with other
+            labels are left out. By default all labels are read, with the numbers 1, 2, ... in alphabetical order, see
+            QuPathAnnotationParser.
+        :raises ValueError: if the annotation file has no annotations, or none with these labels
         """
         super(MultiResWholeSlideImage, self).__init__(path=path, backend=backend)
 
@@ -53,10 +66,9 @@ class MultiResWholeSlideImage(WholeSlideImage):
             assert annotation_path.endswith(
                 ".geojson"
             ), "Annotation must be a geojson file."
-            self._annotation_parser = QuPathAnnotationParser()
+            self._annotation_parser = _SlideAnnotationParser(labels=labels)
             self.annotation = WholeSlideAnnotation(
                 annotation_path=annotation_path,
-                labels=labels,
                 parser=self._annotation_parser,
             )
         else:
