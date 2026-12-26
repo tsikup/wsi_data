@@ -1,8 +1,53 @@
-# Changes from the old version to 1.0.0
+# Changes in 1.0.1 and 1.0.0
 
-This page is for people who used `wsi_data` before version 1.0.0. The old code is on the branch `legacy-wsi`, for reading
-only: it cannot be installed from GitHub, because it needs packages that are private or not declared. Existing
-environments keep working if you do not update them.
+If you used 1.0.0, read only the first part. If you used `wsi_data` before 1.0.0, read the whole page.
+
+## From 1.0.0 to 1.0.1
+
+Version 1.0.1 corrects cases in which 1.0.0 gave wrong labels or images without an error. **If one of them applies
+to you, check the results that you made with 1.0.0.**
+
+### Numbers of the labels in masks
+
+- **`MultiResWholeSlideImage` and `MyWholeSlideImage` with `annotation_path`:** `labels` had no effect. Now only these
+  labels are read, with your numbers. If the file has none of them, there is a `ValueError`.
+- **`create_batch_sampler` with `annotation_files` that have no parser object:** the numbers in `labels` were replaced by
+  1, 2, ... in the order of `labels`. Now your numbers are used. If you did not give `labels`, nothing changes: `tissue`
+  is 1 and `tumor` is 2. To get the old masks, number your labels 1, 2, ... in the same order. **Do not use the number
+  0:** in a mask, 0 means no annotation. With `labels={"tissue": 0, "tumor": 1}`, tissue was 1 in the masks of 1.0.0, and
+  now it looks like background.
+- **Annotations read without `labels`** (by the slide classes, or by a `QuPathAnnotationParser` of this package): the
+  numbers started at 0 and could change from run to run. Now the QuPath classes of the file get 1, 2, ... in alphabetical
+  order. If you use `renamed_labels` without `labels`, change its numbers too. If no annotation in the file has a class,
+  all of them get the label `annotation`, with number 1. Another file can have other classes, and so other numbers: give
+  `labels` if you read several files.
+
+### Transforms in `DatasetHDF5` with several resolutions
+
+This is also about `ImageOnlyDatasetHDF5`, `SegmentationDatasetHDF5` and `ClassificationDatasetHDF5`. The transform must
+be an `albumentations.Compose` that declares every image and mask except those of `target`, otherwise the dataset raises
+`ValueError`. In 1.0.0, those not declared came back unchanged, so a flipped tile could have a mask that was not flipped.
+
+```python
+transform = A.Compose(
+    [A.HorizontalFlip()],
+    additional_targets={"context": "image", "context_mask": "mask"},  # context_mask only if masks are returned
+)
+```
+
+### Class labels in `DatasetHDF5` and `ClassificationDatasetHDF5`
+
+One label in the file is the label of the whole slide, and every tile returns it, as before. To label each tile, store as
+many labels as tiles. Any other number of labels now raises `ValueError`. In 1.0.0, tiles without a label got the first
+one, and extra labels were ignored.
+
+A label is one value. A label with several values, such as `[[0, 1, 0]]`, raises `ValueError` too: store other kinds of
+labels in their own HDF5 datasets.
+
+## From older versions to 1.0.0
+
+The old code is on the branch `legacy-wsi`, for reading only: it cannot be installed from GitHub, because it needs
+packages that are private or not declared. Existing environments keep working if you do not update them.
 
 **Training labels can change.** Before you compare with older runs, read [Masks of tiles](#masks-of-tiles),
 [Merging labels in `DatasetHDF5`](#merging-labels-in-datasethdf5) and

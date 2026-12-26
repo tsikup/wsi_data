@@ -60,7 +60,7 @@ version, update the copy, without force (use the new tag):
 ```bash
 git remote add lab https://github.com/foukakis-lab/wsi_data.git   # once
 git fetch origin --tags
-git push lab origin/master:refs/heads/master origin/legacy-wsi:refs/heads/legacy-wsi v1.0.0
+git push lab origin/master:refs/heads/master origin/legacy-wsi:refs/heads/legacy-wsi v1.0.1
 ```
 
 If the push is rejected, someone has committed to the copy. Look at it first, and do not use `--force`.
