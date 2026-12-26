@@ -24,8 +24,9 @@ from he_preprocessing.tissue import is_blurry, keep_tile
 
 class Single_WSI_Dataset(Dataset):
     """
-    A PyTorch Dataset class to be used in a PyTorch DataLoader to create batches.
-    This class is used to create a dataset for a single WSI based on wholeslidedata package annotations.
+    A PyTorch Dataset of the tiles of one slide, read directly from the slide, with masks if you want them.
+
+    Use it to run a model on a slide, or to save its tiles with `write_hdf5`. Training from the saved tiles is faster.
 
     There is one item for each annotation: the tile around the centre of its bounding box. To cover a slide, give the
     tiles of `get_files`. An item is a dictionary with one entry for each spacing, by name; with one spacing it is
@@ -86,8 +87,8 @@ class Single_WSI_Dataset(Dataset):
         :param tile_size: width and height of a tile, in pixels at each spacing
         :param spacing: µm per pixel. One spacing (a float: 1.0, not 1), or several by name. Several must include
             "target" and "context"; others can be added, for example "10x". Names with the value None are left out. The
-            names "image", "mask" and names containing "_mask" raise ValueError. If tissue_percentage or blurriness_threshold
-            is set, it needs a value for every name.
+            names "image", "mask" and names containing "_mask" raise ValueError. If tissue_percentage or
+            blurriness_threshold is set, it needs a value for every name.
         :param transform: An albumentations Compose, applied to all images and masks of a tile together.
             With several resolutions it must declare the others, for example
             additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
@@ -143,6 +144,7 @@ class Single_WSI_Dataset(Dataset):
         self.transform = transform
 
     def __len__(self):
+        """The number of annotations. Tiles without an image, see the class, are counted too."""
         return self.dataset_size
 
     def assert_validity(self):
@@ -187,7 +189,12 @@ class Single_WSI_Dataset(Dataset):
 
     @transform.setter
     def transform(self, transform):
-        """Set the transform; raises ValueError if it would skip an image or a mask."""
+        """
+        Set the transform.
+
+        :param transform: the new transform, or None, with the same rules as when the dataset is created
+        :raises ValueError: if it would skip an image or a mask
+        """
         self._check_transform(transform)
         self._transform = transform
 
@@ -218,7 +225,12 @@ class Single_WSI_Dataset(Dataset):
             )
 
     def get_item(self, i):
-        """Return item number i, the same as `dataset[i]`."""
+        """
+        Return item number i, the same as `dataset[i]`.
+
+        :param i: number of the item, from 0
+        :return: a dictionary with one entry for each spacing, see the class
+        """
         return self.__getitem__(i)
 
     def _preprocess(self, patch, blurriness_threshold=None, tissue_percentage=None):
@@ -294,8 +306,10 @@ class Single_WSI_Dataset(Dataset):
 
     def __getitem__(self, i):
         """
-        :param i: The index of the item to be returned
-        :return: A dictionary with one entry for each spacing, see the class.
+        Read the tile of one annotation at every spacing, check it for tissue and blur, and apply the transform.
+
+        :param i: number of the annotation, from 0
+        :return: a dictionary with one entry for each spacing, see the class
         """
         if self.wsi is None:
             self.open_wsi()

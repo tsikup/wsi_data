@@ -35,7 +35,7 @@ test = ["pytest>=8"]
 
 [project.urls]
 Homepage = "https://github.com/tsikup/wsi_data"
-Documentation = "https://tsikup.github.io/wsi_data/"
+Documentation = "https://github.com/tsikup/wsi_data/wiki"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

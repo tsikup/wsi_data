@@ -19,7 +19,11 @@ from .files import MultiResWholeSlideImageFile
 
 
 class MultiResPatchSampler:
-    """Reads the tiles around one point at several spacings."""
+    """
+    Reads the tiles around one point at several spacings, for a MultiResSampleSampler.
+
+    To read a tile from a slide that is already open, `get_data` of the slide is simpler.
+    """
 
     def __init__(self, center=True, relative=False):
         """
@@ -105,7 +109,11 @@ class MultiResPatchSampler:
 
 
 class MultiResSampleSampler(SampleSampler):
-    """Reads the tiles and the masks around one point at several spacings."""
+    """
+    Reads the tiles and the masks around one point at several spacings.
+
+    `create_batch_sampler` makes one for `file_type="mrwsi"`. Create it yourself to use `sample_callbacks`.
+    """
 
     def __init__(
         self,
@@ -117,8 +125,9 @@ class MultiResSampleSampler(SampleSampler):
         """
         :param patch_sampler: reads the tiles
         :param patch_label_sampler: makes the masks, for example an AnnotationMaskSampler
-        :param batch_shape: the spacings as pairs (name, µm per pixel), one of them named "target", and the shapes
-            (width, height, channels). The shape of "target" is used for all spacings.
+        :param batch_shape: a BatchShape of `wholeslidedata` with the spacings as pairs (name, µm per pixel), one of
+            them named "target", and the shapes (width, height, channels). The shape of "target" is used for all
+            spacings.
         :param sample_callbacks: objects called after reading, once for each spacing, with its tile and the dictionary
             of all masks; they return both. They also need a `reset` method.
         """
@@ -224,7 +233,18 @@ class SingleResSampleSampler(MultiResSampleSampler):
     """
     Tiles and labels of one resolution, resized to the asked spacing like those of several resolutions.
 
-    The spacing is a single number here, not a pair (name, spacing).
+    `create_batch_sampler` makes one for `file_type="wsi"`. `sample(wsi, wsa, point)` reads the tile and the mask around
+    one point:
+
+    - `wsi`: the opened slide
+    - `wsa`: its opened annotations
+    - `point`: centre (x, y) of the tile, in pixels of level 0. The patch sampler must have center=True and
+      relative=False; otherwise the mask does not fit the tile.
+    - It returns a tuple (tiles, masks) of dictionaries {spacing: {shape: array}}. The tile is a uint8 array
+      (height, width, 3), the mask a uint8 array (height, width).
+
+    :param batch_shape: a BatchShape of `wholeslidedata` with the spacing as one number in µm per pixel, without a name,
+        and the shape (width, height, channels)
     """
 
     # Keyed by spacing alone, not by (name, spacing).
@@ -240,6 +260,8 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
     """
     Chooses the annotations of a label in random order, each only once. `next(sampler)(label)` gives the number of the
     next annotation, or None if all were used.
+
+    `create_batch_sampler` uses it with `random_annotations=True`.
     """
 
     def __init__(self, counts_per_label, seed):
@@ -266,7 +288,11 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
         pass
 
     def update(self, data):
-        """Do nothing. The other samplers of `wholeslidedata` have this method too."""
+        """
+        Do nothing. The other samplers of `wholeslidedata` have this method too.
+
+        :param data: the last batch; not used
+        """
         pass
 
     def reset(self):
@@ -280,7 +306,9 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
 class OrderedLabelOneTimeSampler(LabelSampler):
     """
     Gives the label of each annotation once: all of the first label, then all of the next one, in alphabetical order.
-    At the end, `next(sampler)` gives None instead of stopping. The length is the number of annotations.
+    At the end, `next(sampler)` gives None instead of stopping, so do not use it in a `for` loop.
+
+    `create_batch_sampler` uses it, so that every tile is read once.
     """
 
     def __init__(self, annotations_per_label: dict[str, int], seed: int = 123):
@@ -301,9 +329,15 @@ class OrderedLabelOneTimeSampler(LabelSampler):
         self.reset()
 
     def __len__(self):
+        """The number of annotations of all labels together, also after some were used."""
         return len(self._labels)
 
     def __next__(self):
+        """
+        Give the label of the next annotation.
+
+        :return: the name of the label, or None if there are no more
+        """
         try:
             return next(self._labels_cycle)
         except StopIteration:
@@ -314,14 +348,19 @@ class OrderedLabelOneTimeSampler(LabelSampler):
         self._labels_cycle = iter(self._labels)
 
     def update(self, batch):
-        """Do nothing. The other samplers of `wholeslidedata` have this method too."""
+        """
+        Do nothing. The other samplers of `wholeslidedata` have this method too.
+
+        :param batch: the last batch; not used
+        """
         pass
 
 
 class BatchOneTimeReferenceSampler(BatchReferenceSampler):
     """
-    Chooses the annotations for each batch, until the label sampler has no more labels. The length is the number of
-    annotations, not of batches.
+    Chooses the annotations for each batch, until the label sampler has no more labels.
+
+    `create_batch_sampler` returns one as `reference_sampler`: call `batch` until the list is empty.
     """
 
     def __init__(
@@ -340,6 +379,10 @@ class BatchOneTimeReferenceSampler(BatchReferenceSampler):
         )
 
     def __len__(self):
+        """
+        The number of annotations, not of batches. It needs a label sampler that has a length, such as
+        OrderedLabelOneTimeSampler.
+        """
         try:
             return len(self._label_sampler)
         except AttributeError:

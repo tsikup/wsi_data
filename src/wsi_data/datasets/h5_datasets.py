@@ -32,6 +32,8 @@ class FeatureDatasetHDF5(Dataset):
     """
     A PyTorch Dataset of features, with one HDF5 file (`.h5`) for each slide. Files are sorted by name.
 
+    Use it to train a model on whole slides, when another network has already turned the tiles into features.
+
     An item is a dictionary:
 
     - `features`: a dictionary of tensors with the stored type. "features" has the features of `features_target`,
@@ -331,10 +333,23 @@ class FeatureDatasetHDF5(Dataset):
         return self.read_hdf5(h5_path)
 
     def get_item(self, i: int):
-        """Return item number i, the same as `dataset[i]`."""
+        """
+        Return item number i, the same as `dataset[i]`.
+
+        :param i: number of the item, from 0
+        :return: a dictionary, see the class
+        """
         return self.__getitem__(i)
 
     def __getitem__(self, i: int):
+        """
+        Read the file of one slide.
+
+        :param i: number of the slide, from 0, in the order of the file names
+        :return: a dictionary, see the class
+        :raises KeyError: if a required column is missing
+        :raises ValueError: if a stored label is text, empty or a link
+        """
         h5_path = self.slides[i]
         data = self.read_hdf5(h5_path)
         if len(data) == 4:
@@ -361,6 +376,7 @@ class FeatureDatasetHDF5(Dataset):
             }
 
     def __len__(self):
+        """The number of slides."""
         return self.dataset_size
 
     @property
@@ -411,6 +427,8 @@ class _OpenH5File:
 class Single_H5_Image_Dataset(_OpenH5File, Dataset):
     """
     A PyTorch Dataset of the images in one HDF5 file, for example one column for each resolution.
+
+    Use it to get images as they are stored. For tensors, masks or class labels, use DatasetHDF5.
 
     An item is a dictionary with the row of each column in `data_cols`, by column name. Images are NumPy arrays as
     stored, usually (H,W,C), or what the transform makes of them. Columns that do not match `image_regex` are not
@@ -466,7 +484,12 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
 
     @transform.setter
     def transform(self, transform):
-        """Set the transform; raises ValueError if it is not a Compose or would skip an image."""
+        """
+        Set the transform.
+
+        :param transform: albumentations Compose that declares every returned image, or None for no changes
+        :raises ValueError: if it is not a Compose, or would skip an image
+        """
         self._check_transform(transform)
         self._transform = transform
 
@@ -503,10 +526,21 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
             self.h5_dataset.close()
 
     def get_item(self, i):
-        """Return item number i, the same as `dataset[i]`."""
+        """
+        Return item number i, the same as `dataset[i]`.
+
+        :param i: number of the item, from 0
+        :return: a dictionary by column name, see the class
+        """
         return self.__getitem__(i)
 
     def __getitem__(self, i):
+        """
+        Read one row of each column, and apply the transform to the images.
+
+        :param i: number of the item, from 0
+        :return: a dictionary by column name, see the class
+        """
         self._ensure_open()
 
         data = {res: self.data[res][i] for res in self.data_cols}
@@ -521,12 +555,16 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
         return data
 
     def __len__(self):
+        """The number of rows in the first column of `data_cols`."""
         return self.dataset_size
 
 
 class DatasetHDF5(_OpenH5File, Dataset):
     """
     A PyTorch Dataset of the images in one HDF5 file, with their masks or class labels.
+
+    Use it to train from tiles that were saved with `write_hdf5`. ImageOnlyDatasetHDF5, SegmentationDatasetHDF5 and
+    ClassificationDatasetHDF5 do the same with fewer options, each for one kind of label.
 
     An item is a tuple (image, label), or only the image with `image_only=True`:
 
@@ -679,7 +717,12 @@ class DatasetHDF5(_OpenH5File, Dataset):
                 mask[before == old] = new
 
     def get_item(self, i):
-        """Return item number i, the same as `dataset[i]`."""
+        """
+        Return item number i, the same as `dataset[i]`.
+
+        :param i: number of the item, from 0
+        :return: a tuple (image, label), or only the image with `image_only=True`, see the class
+        """
         return self.__getitem__(i)
 
     def _build_multires_kwargs(self, image, mask):
@@ -814,6 +857,12 @@ class DatasetHDF5(_OpenH5File, Dataset):
         return mask.permute(1, 2, 0) if mask.shape[0] < mask.shape[-1] else mask
 
     def __getitem__(self, i):
+        """
+        Read one image and its label, apply the transforms, and merge the labels of a mask.
+
+        :param i: number of the item, from 0
+        :return: a tuple (image, label), or only the image with `image_only=True`, see the class
+        """
         self._ensure_open()
 
         if self.multiresolution:
@@ -895,11 +944,16 @@ class DatasetHDF5(_OpenH5File, Dataset):
         return image, label
 
     def __len__(self):
+        """The number of images."""
         return self.dataset_size
 
 
 class ImageOnlyDatasetHDF5(DatasetHDF5):
-    """A DatasetHDF5 that returns only images, without labels."""
+    """
+    A DatasetHDF5 that returns only images, without labels. Use it to run a trained model on tiles.
+
+    An item is the image alone, not a tuple.
+    """
 
     def __init__(
         self,
@@ -927,7 +981,11 @@ class ImageOnlyDatasetHDF5(DatasetHDF5):
 
 
 class SegmentationDatasetHDF5(DatasetHDF5):
-    """A DatasetHDF5 that returns images and masks."""
+    """
+    A DatasetHDF5 that returns images and masks. Use it to train a model that gives a label to each pixel.
+
+    An item is a tuple (image, mask).
+    """
 
     def __init__(
         self,
@@ -962,7 +1020,11 @@ class SegmentationDatasetHDF5(DatasetHDF5):
 
 
 class ClassificationDatasetHDF5(DatasetHDF5):
-    """A DatasetHDF5 that returns images and class labels."""
+    """
+    A DatasetHDF5 that returns images and class labels. Use it to train a model that gives one label to each tile.
+
+    An item is a tuple (image, label).
+    """
 
     def __init__(
         self,

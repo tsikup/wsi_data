@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 class MultiResWholeSlideImage(WholeSlideImage):
     """
-    An opened slide that reads the same place at several spacings.
+    An opened slide that reads the same place at several spacings. For one spacing, MyWholeSlideImage is simpler.
 
     The properties about annotations use `annotation`, which can also be set later, for example to an opened annotation
     file. Without it, `labels` is empty and the counts fail.

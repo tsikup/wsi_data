@@ -200,5 +200,5 @@ fabric.properties
 # Local instructions for coding agents
 AGENTS.md
 
-# The website, built by mkdocs
-/site/
+# Pages of the wiki, made by tools/make_wiki.py
+/wiki_pages/

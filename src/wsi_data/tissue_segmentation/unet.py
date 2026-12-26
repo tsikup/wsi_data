@@ -44,7 +44,8 @@ class _UpBlock(nn.Module):
 class UNet(nn.Module):
     """Scores for background and tissue, ``(N, 2, H, W)``, from RGB tiles ``(N, 3, H, W)``.
 
-    ``H`` and ``W`` must be multiples of 64, and at least 128.
+    ``H`` and ``W`` must be multiples of 64, and at least 128. CNNTissueSegmentor creates this network and loads its
+    weights; use it directly only to train the weights.
     """
 
     def __init__(self):

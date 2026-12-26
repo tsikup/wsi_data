@@ -22,8 +22,22 @@ class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
     (LineString), such as those drawn with the line tool. Those without an area, for example with only two points, are
     left out. A warning gives the number of both.
 
-    Create it with `labels`, for example {"tumor": 1}, and optionally `callbacks`, such as
-    (MaskedTiledAnnotationCallback(...),). Annotations with other labels are left out.
+    `get_files` makes one for a folder. To read one file, create it yourself and give it to a WholeSlideAnnotation of
+    `wholeslidedata`.
+
+    :param labels: number for each label to read, for example {"tumor": 1}, or a list of names, which get the numbers 1,
+        2, ... in this order. Annotations with other labels are left out. Capitals do not matter. By default all labels
+        are read, with numbers from 0 that can change from run to run. The label with number 0 cannot be seen in a mask.
+    :param renamed_labels: new name for each number in `labels`, for example {"tissue": 1}. It must have every number
+        that occurs; a missing one is a KeyError. No label is renamed by default.
+    :param sample_label_names: names of the labels to choose tiles from, in small letters. The others are read too, and
+        are drawn in the masks. With `renamed_labels`, use the new names. All labels by default.
+    :param sample_annotation_types: leave this at the default, ("polygon",). QuPath files are read as polygons only; a
+        point with one of the labels raises ValueError.
+    :param callbacks: objects that change the list of annotations after reading, called in this order, such as
+        (MaskedTiledAnnotationCallback(...),). None by default.
+    :param sorters: functions that sort the annotations before a mask is drawn. The last annotation is on top where they
+        overlap. By default that is the one with the highest number.
     """
 
     def _is_unclosed(self, feature, names):

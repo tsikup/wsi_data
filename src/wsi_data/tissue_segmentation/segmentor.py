@@ -25,7 +25,11 @@ def _to_input(tile: np.ndarray, clahe: cv2.CLAHE) -> np.ndarray:
 
 
 class CNNTissueSegmentor:
-    """Finds tissue in a small image of a whole slide. Create it once and use it for many slides."""
+    """
+    Finds tissue in a small image of a whole slide. Create it once and use it for many slides.
+
+    Give it to `segment_tissue` of a slide, or call `predict` with an image that you read yourself.
+    """
 
     def __init__(
         self,

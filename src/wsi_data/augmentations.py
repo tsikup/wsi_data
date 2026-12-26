@@ -124,7 +124,7 @@ def get_augmentor(
 class ReplaceBackgroundColor(ImageOnlyTransform):
     """
     An albumentations transform that replaces one exact colour, such as black, by another one. Masks do not
-    change.
+    change. `get_augmentor` uses it for the black background; add it to a Compose of your own to do the same.
     """
 
     def __init__(

@@ -11,7 +11,7 @@ class MultiResWholeSlideDataSet(WholeSlideDataSet):
     """
     Opened slides with their annotations. It works like a dictionary: the key is the file name without extension, and
     the value is {"images": {0: slide}, "annotations": {0: annotations}}, with the numbers counting the files of this
-    name.
+    name. `create_batch_sampler` makes one for `file_type="mrwsi"`.
 
     All files are opened when the dataset is created. The counts, such as `annotation_counts_per_label` and
     `pixels_per_label`, come from the WholeSlideDataSet of `wholeslidedata`.

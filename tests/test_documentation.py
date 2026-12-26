@@ -1,10 +1,15 @@
-"""The examples in README.md run in order on a synthetic slide, and links between the documents work."""
+"""The examples in the documents run on a synthetic slide, and the wiki describes everything that is public."""
 import ast
 import contextlib
+import importlib
+import importlib.util
+import inspect
 import io
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -85,17 +90,159 @@ class TestReadme(unittest.TestCase):
         self.assertGreater(links, 5)
 
 
-class TestWebsite(unittest.TestCase):
-    def test_every_public_module_has_a_place(self) -> None:
-        pages = "\n".join(page.read_text() for page in (ROOT / "docs/api").glob("*.md"))
-        shown = re.findall(r"^::: (\S+)$", pages, re.M)
-        public = []
-        for path in (ROOT / "src").rglob("*.py"):
-            names = [node.name for node in ast.parse(path.read_text()).body
-                     if isinstance(node, (ast.ClassDef, ast.FunctionDef))]
-            if any(not name.startswith("_") for name in names):
-                public.append(".".join(path.relative_to(ROOT / "src").with_suffix("").parts))
-        self.assertEqual(sorted(shown), sorted(public))
+class TestWiki(unittest.TestCase):
+    """The pages of tools/make_wiki.py, compared with the code itself."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        script = ROOT / "tools/make_wiki.py"
+        spec = importlib.util.spec_from_file_location("make_wiki", script)
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        with TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, str(script), folder], check=True)
+            cls.pages = {page.stem: page.read_text(encoding="utf-8") for page in Path(folder).iterdir()}
+        cls.modules = {path: ast.parse(path.read_text(encoding="utf-8")) for path in (ROOT / "src").rglob("*.py")}
+
+    def public(self):
+        """Every public class and function in the code, with its page and the imported object."""
+        for path, tree in self.modules.items():
+            module = "-".join(path.relative_to(ROOT / "src/wsi_data").with_suffix("").parts)
+            for node in tree.body:
+                if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and not node.name.startswith("_"):
+                    page = node.name if isinstance(node, ast.ClassDef) else f"Functions-{module}"
+                    code = importlib.import_module(f"wsi_data.{module.replace('-', '.')}")
+                    yield node, page, getattr(code, node.name)
+
+    @staticmethod
+    def sections(page):
+        """The text below each heading, by heading, without the code blocks."""
+        parts = re.split(r"^#+ (.+)$", re.sub(r"^```.*?^```$", "", page, flags=re.M | re.S), flags=re.M)
+        return {heading.strip("`"): text for heading, text in zip(parts[1::2], parts[2::2])}
+
+    def check_arguments(self, function, text, bound=False) -> None:
+        """The table has the arguments that Python itself gives, in the same order, with the same defaults."""
+        expected = []
+        for argument in list(inspect.signature(function).parameters.values())[bound:]:
+            stars = {argument.VAR_POSITIONAL: "*", argument.VAR_KEYWORD: "**"}.get(argument.kind, "")
+            default = "" if stars else "required" if argument.default is argument.empty else f"`{argument.default!r}`"
+            expected.append((f"`{stars}{argument.name}`", default))
+        rows = [re.split(r" *(?<!\\)\| *", row)[1:-1] for row in re.findall(r"^\| `.*\|$", text, re.M)]
+        self.assertEqual([(row[0], row[2]) for row in rows], expected)
+        for row in rows:
+            self.assertTrue(row[3], row[0])
+
+    def test_every_class_function_and_method_is_described(self) -> None:
+        special = {"__getitem__": "dataset[i]", "__len__": "len({})", "__call__": "callback(annotations)",
+                   "__next__": "next({})"}
+        described = 0
+        for node, page, item in self.public():
+            with self.subTest(name=node.name):
+                self.assertIn(f"[`{node.name}`]({page}", self.pages["Home"])
+                self.assertIn(f"[`{node.name}`]({page}", self.pages["_Sidebar"])
+                self.assertTrue(ast.get_docstring(node))
+                sections = self.sections(self.pages[page])
+                if isinstance(node, ast.FunctionDef):
+                    self.check_arguments(item, sections[node.name])
+                    continue
+                if "__init__" in vars(item):
+                    self.check_arguments(item.__init__, sections["Constructor"], bound=True)
+                for method in node.body:
+                    if not isinstance(method, ast.FunctionDef):
+                        continue
+                    name = method.name
+                    if name in special or not name.startswith("_"):
+                        with self.subTest(method=name):
+                            thing = "sampler" if "Sampler" in node.name else "dataset"
+                            heading = special.get(name, name).format(thing)
+                            self.assertTrue(ast.get_docstring(method))
+                            self.assertIn(heading, sections)
+                            self.assertIn(f"| [`{heading}`](#", sections["Methods and properties"])
+                            member = inspect.getattr_static(item, name)
+                            if isinstance(member, property):
+                                member = member.fset or member.fget
+                            self.check_arguments(getattr(member, "__func__", member), sections[heading],
+                                                 bound=not isinstance(member, staticmethod))
+                            described += 1
+        self.assertGreater(described, 50)
+
+    def test_an_argument_named_cls_is_shown_for_a_function(self) -> None:
+        section = self.sections(self.pages["Functions-wholeslidedata-utils"])["factory_sources_from_paths"]
+        self.assertRegex(section, r"(?m)^\| `cls` \| `Union\[str, type\]` \| required \| file class to create")
+
+    def test_constructors_from_another_package(self) -> None:
+        names = set()
+        for node, page, item in self.public():
+            if isinstance(item, type) and "comes from `wholeslidedata." in self.pages[page]:
+                names.add(page)
+                rows = re.findall(r"^\| `(\w+)` \| \S", self.sections(self.pages[page])["Constructor"], re.M)
+                expected = [name for name in inspect.signature(item).parameters if name != "kwargs"]
+                self.assertEqual(rows, expected, page)
+        self.assertEqual(names, {"QuPathAnnotationParser", "MultiResWholeSlideImageFile", "MyWholeSlideImageFile",
+                                 "AnnotationMaskSampler"})
+
+    def test_no_description_is_missing_in_a_table(self) -> None:
+        for name, page in self.pages.items():
+            self.assertEqual(re.findall(r"^\|.*\|  \|$", page, re.M), [], name)
+
+    def test_inherited_methods_have_a_link(self) -> None:
+        for name in ("ImageOnlyDatasetHDF5", "SegmentationDatasetHDF5", "ClassificationDatasetHDF5"):
+            for link in ("[`dataset[i]`](DatasetHDF5#dataseti)", "[`get_item`](DatasetHDF5#get_item)"):
+                self.assertIn(link, self.pages[name])
+        # This class takes `sample` from another package, not from its base class.
+        self.assertNotIn("(MultiResSampleSampler#sample)", self.pages["SingleResSampleSampler"])
+
+    def test_page_names_differ_without_capitals(self) -> None:
+        self.assertEqual(len({name.lower() for name in self.pages}), len(self.pages))
+
+    def test_links_and_anchors(self) -> None:
+        anchors = {}
+        for name, page in self.pages.items():
+            page = re.sub(r"^```.*?^```$", "", page, flags=re.M | re.S)
+            headings = [re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+                        for heading in re.findall(r"^#+ (.+)$", page, re.M)]
+            self.assertEqual(len(headings), len(set(headings)), name)
+            anchors[name] = {"", *headings}
+        links = 0
+        for name, page in self.pages.items():
+            for target, anchor in re.findall(r"\]\((?!https?:)([^)#]*)#?([^)]*)\)", page):
+                links += 1
+                with self.subTest(page=name, target=target, anchor=anchor):
+                    self.assertIn(anchor, anchors[target or name])
+            for file in re.findall(r"https://github.com/tsikup/wsi_data/blob/master/([^)#]*)", page):
+                self.assertTrue((ROOT / file).is_file(), file)
+        self.assertGreater(links, 200)
+
+    def test_special_characters(self) -> None:
+        package = self.tool.Package(ROOT)
+        self.assertEqual(package.prose("a <b> *c* `<d>`\nand UNet"), r"a &lt;b&gt; \*c\* `<d>` and [UNet](UNet)")
+        self.assertEqual(self.tool.table(["A"], [["`x | y`\nz"]]).splitlines()[-1], r"| `x \| y` z |")
+
+    def test_examples_run_and_print_what_they_say(self) -> None:
+        examples = {path.stem: path.read_text(encoding="utf-8") for path in (ROOT / "docs/examples").glob("*.py")}
+        all_pages = "\n".join(self.pages.values())
+        for name, example in examples.items():
+            self.assertIn(example.strip(), all_pages, name)
+        for path, tree in self.modules.items():  # also the examples in the docstrings
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                    module = ".".join(path.relative_to(ROOT / "src").with_suffix("").parts)
+                    for code in re.findall(r"```python\n(.*?)```", ast.get_docstring(node) or "", re.S):
+                        examples[f"{node.name}, in its docstring"] = f"from {module} import *\n{code}"
+        self.assertEqual(len(examples), 17)
+        for name, example in examples.items():
+            with self.subTest(example=name), TemporaryDirectory() as folder, contextlib.chdir(folder):
+                write_case(Path(folder))
+                printed = io.StringIO()
+                values = {}
+                with contextlib.redirect_stdout(printed):
+                    exec(compile(example, name, "exec"), values)
+                # A line in a loop prints more than once.
+                expected = re.findall(r"^ *print\(.*\)  # (.*)$", example, re.M)
+                self.assertEqual(list(dict.fromkeys(printed.getvalue().splitlines())), expected)
+                for value in values.values():
+                    if getattr(value, "h5_dataset", None):
+                        value.h5_dataset.close()
 
 
 if __name__ == "__main__":

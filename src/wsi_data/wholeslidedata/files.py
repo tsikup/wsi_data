@@ -7,8 +7,14 @@ class MultiResWholeSlideImageFile(WholeSlideImageFile):
     """
     A slide file that opens as a MultiResWholeSlideImage, to read tiles at several spacings.
 
-    Create it with `(mode, path, image_backend)`, for example ("default", "slides/case1.tif", "openslide"). The backend
-    has no usable default. `whole_slide_files_from_folder_factory` and `get_files` make these objects for a folder.
+    `whole_slide_files_from_folder_factory` and `get_files` make these objects for a folder.
+
+    :param mode: name of the group that the file belongs to, such as "default" or "training"; it does not change how the
+        slide is read
+    :param path: path of the slide file. The extension must be one that `wholeslidedata` knows, such as ".tif", ".svs"
+        or ".ndpi"; otherwise there is a KeyError.
+    :param image_backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`.
+        Always give it: without it, `open` fails.
     """
 
     def open(self):
@@ -27,7 +33,14 @@ class MyWholeSlideImageFile(WholeSlideImageFile):
     """
     A slide file that opens as a MyWholeSlideImage, to read tiles at one spacing.
 
-    Create it with `(mode, path, image_backend)`, as a MultiResWholeSlideImageFile.
+    `get_files` makes these objects for a folder with `file_type="wsi"`.
+
+    :param mode: name of the group that the file belongs to, such as "default" or "training"; it does not change how the
+        slide is read
+    :param path: path of the slide file. The extension must be one that `wholeslidedata` knows, such as ".tif", ".svs"
+        or ".ndpi"; otherwise there is a KeyError.
+    :param image_backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`.
+        Always give it: without it, `open` fails.
     """
 
     def open(self):
