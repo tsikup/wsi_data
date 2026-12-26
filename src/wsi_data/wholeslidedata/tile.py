@@ -7,7 +7,7 @@ import warnings
 @dataclass(frozen=True)
 class TilePlan:
     """
-    What to read from a slide for one tile.
+    What to read from a slide for one tile. `plan_tile` and `plan_tile_at_level` return it.
 
     :ivar level: level to read
     :ivar native_spacing: spacing of this level, in µm per pixel

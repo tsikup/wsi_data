@@ -47,6 +47,9 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
     from them. Put callbacks that scale or replace annotations before this one: after it, they lose this list, and
     masks show whole tiles. Moving all annotations afterwards (OffsetAnnotationCallback) is fine.
 
+    `get_files` and `create_batch_sampler` use it with `full_coverage=True`. For other settings, give it to a
+    QuPathAnnotationParser yourself.
+
     :param tile_size: width and height of a tile, in pixels at the spacing at which the tiles will be read
     :param label_names: labels to cut into tiles, capitals do not matter. Other annotations stay whole.
     :param ratio: that spacing divided by the spacing of level 0; tiles are `int(tile_size * ratio)` pixels of level 0
@@ -75,6 +78,12 @@ class MaskedTiledAnnotationCallback(AnnotationCallback):
         self._intersection_percentage = intersection_percentage
 
     def __call__(self, annotations: List[Annotation]):
+        """
+        Cut the annotations into tiles. The parser calls this after reading a file.
+
+        :param annotations: all annotations of one slide, in pixels of level 0
+        :return: a new list with the tiles, and the annotations with other labels, numbered from 0
+        """
         source_annotations, moved = _before_tiling(annotations) or ([copy(a) for a in annotations], (0, 0))
         new_annotations = []
         index = 0
@@ -118,6 +127,11 @@ class AnnotationMaskSampler(SegmentationPatchLabelSampler):
     """
     Masks with the label of the annotation at each pixel, 0 outside the annotations and in their holes. If the
     annotations were replaced by tiles (MaskedTiledAnnotationCallback), the ones from before are used, not the tiles.
+
+    The slide classes and `create_batch_sampler` make one when they need it. Create it yourself for a
+    MultiResSampleSampler.
+
+    :param seed: has no effect, because nothing is random here. The default is 123.
     """
 
     def sample(self, wsa, point, size, ratio):

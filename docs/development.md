@@ -32,16 +32,24 @@ explains how to use it.
 GitHub does not run the tests of this script, because they need much memory. After changing the script, run them
 yourself: `python -m pytest tests/test_compare_versions.py`.
 
-## The website
+## The wiki
 
-<https://tsikup.github.io/wsi_data/> is made from `README.md`, the pages in `docs/` and the descriptions in the code.
-GitHub builds it for every pull request, and publishes it after every change to `master` (`.github/workflows/docs.yml`).
-This needs *Settings > Pages > Source: GitHub Actions*, set once. A new module needs a line in one of the pages in
-`docs/api/`; a test checks this. To see the website on your computer:
+The [wiki](https://github.com/tsikup/wsi_data/wiki) is the API reference. `tools/make_wiki.py` makes its pages from the
+descriptions in the code and the examples in `docs/examples/`. GitHub does this after every change to `master`
+(`.github/workflows/wiki.yml`). Changes made in the wiki by hand are lost, so change the code instead.
+
+The first page must be created once by hand, in the *Wiki* tab on GitHub. Any text will do. Before that, the wiki does
+not exist for Git, and the workflow fails.
+
+- A new module needs a line in `GROUPS` in `tools/make_wiki.py`.
+- An example is a file in `docs/examples/` with the name of the class or function. The comment after a `print` is what
+  it must print.
+
+The tests check that everything public is described, that the links work and that the examples run. To see the pages on
+your computer:
 
 ```bash
-python -m pip install -r docs/requirements.txt
-python -m mkdocs serve
+python tools/make_wiki.py wiki_pages
 ```
 
 ## The copy in the organization

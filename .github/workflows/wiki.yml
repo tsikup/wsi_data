@@ -1,0 +1,48 @@
+name: wiki
+
+on:
+  push:
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  publish:
+    # Not in copies of the repository.
+    if: github.repository == 'tsikup/wsi_data'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: wiki
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master  # the newest code, also if an older run is repeated
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # The code is only read, so wsi_data itself is not installed.
+      - run: python tools/make_wiki.py "$RUNNER_TEMP/pages"
+      - name: Publish the pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Git asks this helper for the password, so the token is in no address, file or message.
+          git config --global credential.helper \
+            '!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f'
+          commit=$(git rev-parse HEAD)
+          git clone "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          git rm -rq --ignore-unmatch .
+          cp "$RUNNER_TEMP"/pages/*.md .
+          git add --all
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Update from $commit"
+          git push -q

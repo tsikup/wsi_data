@@ -240,7 +240,8 @@ def factory_sources_from_paths(
     """
     Files in the order of paths; filters and excludes are texts to look for in the file name.
 
-    :param cls: file class to create for each path
+    :param cls: file class to create for each path, such as MultiResWholeSlideImageFile. It must be the class itself:
+        a text such as "mrwsi" does not work here.
     :param mode: mode of the files, such as "default"
     :param paths: paths of the files; repeated ones are used once
     :param filters: keep files with any of these texts in the file name; all if empty
